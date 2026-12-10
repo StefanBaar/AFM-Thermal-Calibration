@@ -17,14 +17,20 @@ def calculate(a,fs,n,mode,dark=False):
     return f,p,i
 
 def analyze(signal,background,lo,hi,mode,extra=True):
-    f,p,i=signal; fb,pb,ib=background
-    scale=1 if mode=='Raw DIFF' else ((2 if mode.startswith('2 ') else 1)/i['sum_mean'])**2
-    measured=np.interp(f,fb,pb,left=np.nan,right=np.nan)*scale
-    mask=(f>=lo)&(f<=hi)&np.isfinite(measured)
+    f,p,i=signal
+    measured=None
+    if background is not None:
+        fb,pb,ib=background
+        scale=1 if mode=='Raw DIFF' else ((2 if mode.startswith('2 ') else 1)/i['sum_mean'])**2
+        measured=np.interp(f,fb,pb,left=np.nan,right=np.nan)*scale
+    else:
+        fb=f
+    fixed=np.zeros_like(p) if measured is None else measured
+    mask=(f>=lo)&(f<=hi)&np.isfinite(fixed)
     if mask.sum()<20 or hi>min(f[-1],fb[-1]): raise ValueError('Fit range must contain at least 20 bins and lie within both spectra.')
-    x=f[mask]; y=(p-measured)[mask]
+    x=f[mask]; y=(p-fixed)[mask]
     smooth=median_filter(y,size=min(31,max(3,(len(y)//20)*2+1)))
     guess=float(x[np.argmax(smooth)]); guess=np.clip(guess,lo+(hi-lo)*.02,hi-(hi-lo)*.02)
-    r=fit_psd(f,p,[(lo,hi)],[(guess,2.)],background='Measured + white' if extra else 'Measured only',measured_bg=measured)
+    r=fit_psd(f,p,[(lo,hi)],[(guess,2.)],background=('White' if measured is None else ('Measured + white' if extra else 'Measured only')),measured_bg=measured)
     clean=p-r['background']; area=trapezoid(clean[mask],f[mask]); fraction=trapezoid(r['modes'][0][mask],f[mask])/r['results'][0]['area']
     return dict(f=f,p=p,measured=measured,clean=clean,fit=r,band_area=area,fraction=fraction)

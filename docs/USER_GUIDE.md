@@ -1,29 +1,36 @@
-# AFM thermal calibration — v5
+# Step-by-step calibration
 
-## Run
+## 1. Acquisition
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-streamlit run app.py
-```
+Retract the cantilever safely, disable active modulation and feedback, and record its free thermal motion. A separate laser-off recording is useful for the electronic background. No active excitation is required. Avoid nearby surfaces that change damping. Use the same electronics settings for both recordings.
 
-On Windows activate with `.venv\Scripts\activate`. Open http://localhost:8501.
+## 2. Inputs (sidebar)
 
-## Workflow
+- Cantilever: raw DIFF,SUM[,absolute ticks,relative ticks], comma-separated, no header.
+- Detector: same format, laser off; optional. Never normalize a laser-off recording by its near-zero SUM.
+- Method: Thermal amplitude, Sader–GCI, or Both. Both methods fit the same fundamental resonance. Neither fits a second mode.
+- Medium: sets initial AC40 fit limits (liquid 8–90 kHz, air 50–160 kHz) and filters GCI presets. Adjust to the actual resonance. For other cantilevers use their appropriate frequency windows.
+- Signal convention: match the force-curve calibration for thermal amplitude or inferred InvOLS; the GCI calculation itself is insensitive to constant signal gain, but a change in noise or frequency-dependent gain can alter the fitted shape.
+- InvOLS: measured value, default 250 nm/unit. Hidden for GCI-only.
+- GCI A: choose the appropriate published preset or enter your own validated coefficient in nN·s^1.3/m. Source: Sumbul et al. (2020), https://doi.org/10.3389/fphy.2020.00301. Not the conventional Sader formula. The empirical coefficient is only valid for comparable geometry, medium, hydrodynamic conditions and SHO fitting convention.
+- Reference k: comparison only, never a fit constraint. Set to zero to hide it.
+- Fit lower/upper: isolate the fundamental resonance. Dotted vertical lines show the limits; dashed green line marks fitted natural frequency (not necessarily the PSD maximum).
+- Thermal area: full fitted resonance, measured finite-window area, or measured plus fitted tails. Only thermal calibration uses this selection. Integration limits can be linked or independent; the shaded green band is the finite integration range. Full fitted resonance extrapolates from zero to infinity.
+- Welch FFT samples: frequency resolution = fs/N. Hann and 50% overlap are fixed. Smaller N gives more averaging; longer N resolves narrow peaks. A high-Q air resonance may need a much longer FFT. A warning appears when the estimated linewidth spans fewer than five bins.
+- Background: a measured laser-off PSD is scaled by the normalization factor based on mean laser-on SUM; optionally fit an additional constant floor. Without a detector file the fit uses a constant floor. This is not a measurement of optical noise.
+- Display range: detail uses robust y limits; sharp outliers may be clipped. Full spectrum shows all amplitudes. Linear detail uses the same y scale on both panels. The log option changes only the measured overview; signed subtracted PSD is always linear. Both panels use signal²/Hz, independent of InvOLS.
+- Advanced: temperature, approximate optical correction, fallback sample rate, and inferred InvOLS toggle. The fallback applies only to old recordings without timestamps. The 40 MHz timestamp clock determines measured sampling rates; nonuniform sampling is rejected.
 
-1. In the sidebar drop the cantilever recording (laser ON) and the detector recording (laser OFF). Extract ZIP archives first. Headerless comma-separated DIFF,SUM or DIFF,SUM,absolute ticks,relative ticks are accepted, including extensionless files.
-2. Enter the measured InvOLS and select the exact signal convention used to calibrate it. Default: 250 nm/unit, 2 DIFF / SUM. The reference k is only a comparison, never a fit constraint.
-3. Set the fit limits around the first resonance (8–90 kHz is an initial AC40 liquid setting). Dotted vertical lines indicate these limits.
-4. Select the integration limits, either linked to the fit limits or independent. The green region and filled area show the finite integration band. Select full fitted resonance (default), measured finite-window area, or measured area plus fitted tails. Full-fit k uses the analytical integral over 0–infinity, not only the shaded area.
-5. Inspect both PSD panels, sharing the frequency axis and pm²/Hz units. Detail view uses robust amplitude limits to avoid low-frequency drift obscuring the resonance; extreme peaks may be clipped in this view. Full spectrum shows all amplitudes. Choose linear or logarithmic overview; the subtracted PSD remains linear to retain negative values. Zoom with Plotly.
-6. Compare the three k values under the plots. Run the window / FFT sensitivity check in the sidebar if needed. Export spectrum CSV from the sidebar.
+## 3. Results
 
-## Method and limitations
+Thermal: `k = C*kB*T/(InvOLS_m**2 * area)`. C defaults to 0.8174, approximate for a rectangular cantilever with near-tip optical detection. The area excludes the modelled background.
 
-Welch FFT length sets frequency resolution (fs/N). Hann and 50% overlap are fixed. Smaller segments give more averaging but blur narrow resonances. Sampling rate comes from the 40 MHz FPGA timestamps where available; nonuniform timing is rejected. Older files use the fallback rate.
+GCI: `k = A_SI*Q*f0_Hz**1.3`. Uses the fitted natural frequency, not PSD maximum, and Q from the same SHO model. No InvOLS, integration window or correction factor enters this calculation. The fitted f0 and Q can nevertheless depend on the fit window, background and FFT resolution. In liquid, model-specific coefficients are essential. The study reported AC40 liquid SHO GCI/air Sader ratios of 1.05 ± 0.22 (mean ± SD, 25 cantilevers); that is not a confidence interval for an individual measurement, and the same population supplied the reference coefficient.
 
-The detector-only PSD uses raw DIFF, scaled by the square of the signal normalization factor based on mean laser-on SUM. The optional extra constant floor accounts approximately for laser-on noise. The single SHO is fitted to measured PSD including the background. No higher modes are fitted. Background-subtracted values remain signed. Finite-window integration may include residual interference or omit thermal tails; tail correction assumes the SHO model is valid. The 0.8174 optical lever correction is approximate and geometry-dependent. The model does not correct detector transfer function, aliasing, or frequency-dependent fluid damping. Absolute accuracy requires independent calibration of sensitivity and stiffness.
+Inferred InvOLS: `1e9*sqrt(C*kB*T/(k_GCI*area_full))` in nm/unit. This is the sensitivity that reconciles the thermal area with GCI; not independent evidence of the true contact sensitivity. It assumes calibrated detector response and an appropriate optical correction.
 
-The upload arrays and PSD are cached separately. Changing InvOLS does not require a new FFT. Browser upload/rendering time is separate from analysis. Tests: `python test_thermal.py`, `python test_simple.py`, `python test_reporting.py`.
+If a fit fails or reaches a parameter bound, results are suppressed. A resolved broad resonance and stable k are not proof of absolute accuracy. The model does not correct for aliasing, frequency-dependent amplifier response or full hydrodynamic loading; measured and fitted background may not represent all optical noise. Do not force agreement with nominal stiffness.
+
+## 4. Sensitivity and export
+
+Press the sidebar sensitivity button to refit across FFT sizes and frequency windows, plotting the selected method(s). Thermal sensitivity uses full fitted peak area for a consistent comparison. These sweeps are diagnostics, not confidence intervals. Export the spectrum CSV (signed residuals, masks and fitted curves) and calibration JSON (method, coefficient, fit, acquisition and thermal settings). The GUI caches file parsing, PSD and fitting separately. Changing InvOLS or A does not recalculate the PSD or fit.
