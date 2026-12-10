@@ -1,8 +1,6 @@
-# AFM thermal calibration — v4
+# AFM thermal calibration — v5
 
-A simplified local Streamlit application for thermal calibration using one cantilever recording and one laser-off detector recording. No directory paths or multiple-mode fitting are required.
-
-## Install and run
+## Run
 
 ```bash
 python3 -m venv .venv
@@ -11,34 +9,21 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-On Windows activate with `.venv\Scripts\activate` instead. Open http://localhost:8501 if the browser does not open automatically.
+On Windows activate with `.venv\Scripts\activate`. Open http://localhost:8501.
 
 ## Workflow
 
-1. Drop the original laser-on CSV (or extensionless recording) into the left file selector.
-2. Drop the original laser-off detector CSV into the right selector. Extract individual files from ZIP archives first. The app accepts two columns (DIFF, SUM) or four (DIFF, SUM, absolute ticks, relative ticks), without a header.
-3. Enter the independently calibrated InvOLS (default 250 nm/V). It must correspond to the signal convention in Advanced settings (default 2 DIFF / SUM).
-4. Inspect the spectrum and set the lower and upper frequency limits around the fundamental resonance. For an AC40 in liquid, start with 8–90 kHz. For other cantilevers or media, select the appropriate range. Higher modes are not fit or included deliberately.
-5. Read k, natural frequency and Q. The upper plot shows measured PSD, scaled detector-only PSD, total background and combined fit. The lower plot shows signed background subtraction and the fitted fundamental resonance. The gray band marks the fit window. Use Plotly zoom to inspect details.
-6. Open **Check reliability / Welch and window sensitivity** and run the comparison to check whether the result depends strongly on numerical settings. Download the spectrum CSV as needed.
+1. In the sidebar drop the cantilever recording (laser ON) and the detector recording (laser OFF). Extract ZIP archives first. Headerless comma-separated DIFF,SUM or DIFF,SUM,absolute ticks,relative ticks are accepted, including extensionless files.
+2. Enter the measured InvOLS and select the exact signal convention used to calibrate it. Default: 250 nm/unit, 2 DIFF / SUM. The reference k is only a comparison, never a fit constraint.
+3. Set the fit limits around the first resonance (8–90 kHz is an initial AC40 liquid setting). Dotted vertical lines indicate these limits.
+4. Select the integration limits, either linked to the fit limits or independent. The green region and filled area show the finite integration band. Select full fitted resonance (default), measured finite-window area, or measured area plus fitted tails. Full-fit k uses the analytical integral over 0–infinity, not only the shaded area.
+5. Inspect both PSD panels, sharing the frequency axis and pm²/Hz units. Detail view uses robust amplitude limits to avoid low-frequency drift obscuring the resonance; extreme peaks may be clipped in this view. Full spectrum shows all amplitudes. Choose linear or logarithmic overview; the subtracted PSD remains linear to retain negative values. Zoom with Plotly.
+6. Compare the three k values under the plots. Run the window / FFT sensitivity check in the sidebar if needed. Export spectrum CSV from the sidebar.
 
-## Advanced settings
+## Method and limitations
 
-- Welch segment samples: FFT length. Frequency resolution = sampling frequency / segment length. Smaller segments give more averages but blur narrow peaks; larger segments give finer resolution but noisier estimates. Default 16384, Hann window and 50% overlap. For narrow resonances in air choose a length sufficient to resolve the linewidth. Welch overlap means adjacent segments share half their samples, not that half the spectrum is discarded.
-- Sampling: timestamped files use the 40 MHz FPGA tick differences. Nonuniform timestamps are rejected. For two-column files enter the actual rate; the fallback is not evidence of the actual rate.
-- Signal: the laser-off PSD is calculated from raw DIFF, never divided by near-zero SUM. For normalized measurements it is multiplied by the squared normalization factor using the mean laser-on SUM. This is an approximation and assumes matching electronics gain and loading. The extra constant noise floor (default enabled) accounts approximately for laser-on noise not measured by the laser-off recording.
-- The fit uses a single area-normalized SHO model and logarithmic residuals. The full fitted area, including extrapolated tails, is used for k. Direct finite-window integration is shown for comparison and retains signed residuals. It can miss thermal power.
-- Correction factor 0.8174 is an approximate optical lever correction, not a universal constant. The SHO approximation does not account for frequency-dependent hydrodynamic loading, detector transfer function, aliasing, laser spot geometry or systematic InvOLS error.
-- A stable fit does not establish absolute calibration accuracy. Do not treat the nominal manufacturer value as a fit target.
+Welch FFT length sets frequency resolution (fs/N). Hann and 50% overlap are fixed. Smaller segments give more averaging but blur narrow resonances. Sampling rate comes from the 40 MHz FPGA timestamps where available; nonuniform timing is rejected. Older files use the fallback rate.
 
-## Performance
+The detector-only PSD uses raw DIFF, scaled by the square of the signal normalization factor based on mean laser-on SUM. The optional extra constant floor accounts approximately for laser-on noise. The single SHO is fitted to measured PSD including the background. No higher modes are fitted. Background-subtracted values remain signed. Finite-window integration may include residual interference or omit thermal tails; tail correction assumes the SHO model is valid. The 0.8174 optical lever correction is approximate and geometry-dependent. The model does not correct detector transfer function, aliasing, or frequency-dependent fluid damping. Absolute accuracy requires independent calibration of sensitivity and stiffness.
 
-CSV parsing, PSD and fitting are cached separately. Changing only InvOLS, temperature or correction factor does not redo the PSD or resonance fit. Upload transfer, plotting and Streamlit cache serialization may still take time. The previous full-featured interface and report tools remain in Git history; v4 focuses on a single calibration and spectrum CSV export.
-
-## Tests
-
-```bash
-python test_thermal.py
-python test_reporting.py
-python test_simple.py
-```
+The upload arrays and PSD are cached separately. Changing InvOLS does not require a new FFT. Browser upload/rendering time is separate from analysis. Tests: `python test_thermal.py`, `python test_simple.py`, `python test_reporting.py`.

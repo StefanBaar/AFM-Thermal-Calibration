@@ -12,7 +12,7 @@ def parse(blob):
     return a
 
 def calculate(a,fs,n,mode,dark=False):
-    f,p,ps,pd,i=spectrum(a,fs,40e6,n,.5,'hann',mode,dark=dark)
+    f,p,ps,pd,i=spectrum(a,fs,40e6,n,.5,'hann',mode,dark=dark,raw_channels=False)
     if not i['uniform']: raise ValueError('Nonuniform timestamps: ordinary Welch PSD is not valid.')
     return f,p,i
 

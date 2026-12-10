@@ -14,7 +14,7 @@ def read_csv(file):
     return a
 
 
-def spectrum(a, fallback_fs, clock, nperseg, overlap, window, mode, gain=1., dark=False):
+def spectrum(a, fallback_fs, clock, nperseg, overlap, window, mode, gain=1., dark=False, raw_channels=True):
     d, s = a[:,0], a[:,1]
     info = dict(samples=len(a), sum_mean=float(s.mean()), diff_rms=float(d.std()), tick_min=None, tick_max=None, tick_mismatch=None, jitter_ns=None, measured=False, uniform=True)
     fs = fallback_fs
@@ -37,7 +37,11 @@ def spectrum(a, fallback_fs, clock, nperseg, overlap, window, mode, gain=1., dar
         x = d/s * (2 if mode.startswith('2 ') else 1)
     x = x*gain
     n = min(nperseg,len(x)); kw=dict(fs=fs,nperseg=n,noverlap=int(n*overlap),window=window,detrend='constant',scaling='density',return_onesided=True)
-    f,p=welch(x,**kw); _, ps=welch(s,**kw); _,pd=welch(d,**kw)
+    f,p=welch(x,**kw)
+    if raw_channels:
+        _, ps=welch(s,**kw); _,pd=welch(d,**kw)
+    else:
+        ps=pd=None
     info.update(signal_rms=float(x.std()), df=float(f[1]-f[0]), segments=1+(len(x)-n)//(n-int(n*overlap)))
     return f,p,ps,pd,info
 
