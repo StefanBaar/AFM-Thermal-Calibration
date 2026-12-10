@@ -1,77 +1,44 @@
-# AFM thermal noise calibration (AFM6)
+# AFM thermal calibration — v4
 
-Local Streamlit app. No cloud service or instrument connection is required.
+A simplified local Streamlit application for thermal calibration using one cantilever recording and one laser-off detector recording. No directory paths or multiple-mode fitting are required.
 
-## Start (macOS / Linux)
+## Install and run
 
-```sh
-cd afm-thermal-calibration
+```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m streamlit run app.py
+pip install -r requirements.txt
+streamlit run app.py
 ```
 
-Windows PowerShell: use `py -m venv .venv`, then `.venv\Scripts\python.exe -m pip install -r requirements.txt` and `.venv\Scripts\python.exe -m streamlit run app.py`.
+On Windows activate with `.venv\Scripts\activate` instead. Open http://localhost:8501 if the browser does not open automatically.
 
-Open the local URL printed by Streamlit (usually http://localhost:8501). Use the file picker or enter a local path to a file/directory. Files are processed on the machine running the app. The configured upload limit is 500 MB per file; use a local path for larger recordings.
+## Workflow
 
-## User guide
+1. Drop the original laser-on CSV (or extensionless recording) into the left file selector.
+2. Drop the original laser-off detector CSV into the right selector. Extract individual files from ZIP archives first. The app accepts two columns (DIFF, SUM) or four (DIFF, SUM, absolute ticks, relative ticks), without a header.
+3. Enter the independently calibrated InvOLS (default 250 nm/V). It must correspond to the signal convention in Advanced settings (default 2 DIFF / SUM).
+4. Inspect the spectrum and set the lower and upper frequency limits around the fundamental resonance. For an AC40 in liquid, start with 8–90 kHz. For other cantilevers or media, select the appropriate range. Higher modes are not fit or included deliberately.
+5. Read k, natural frequency and Q. The upper plot shows measured PSD, scaled detector-only PSD, total background and combined fit. The lower plot shows signed background subtraction and the fitted fundamental resonance. The gray band marks the fit window. Use Plotly zoom to inspect details.
+6. Open **Check reliability / Welch and window sensitivity** and run the comparison to check whether the result depends strongly on numerical settings. Download the spectrum CSV as needed.
 
-See [Step-by-step usage](docs/USER_GUIDE.md) for the complete workflow, graphical range selection, peak picking, diagnostics, background subtraction and exports. The same guide is available inside the app.
+## Advanced settings
 
-## Inputs
+- Welch segment samples: FFT length. Frequency resolution = sampling frequency / segment length. Smaller segments give more averages but blur narrow peaks; larger segments give finer resolution but noisier estimates. Default 16384, Hann window and 50% overlap. For narrow resonances in air choose a length sufficient to resolve the linewidth. Welch overlap means adjacent segments share half their samples, not that half the spectrum is discarded.
+- Sampling: timestamped files use the 40 MHz FPGA tick differences. Nonuniform timestamps are rejected. For two-column files enter the actual rate; the fallback is not evidence of the actual rate.
+- Signal: the laser-off PSD is calculated from raw DIFF, never divided by near-zero SUM. For normalized measurements it is multiplied by the squared normalization factor using the mean laser-on SUM. This is an approximation and assumes matching electronics gain and loading. The extra constant noise floor (default enabled) accounts approximately for laser-on noise not measured by the laser-off recording.
+- The fit uses a single area-normalized SHO model and logarithmic residuals. The full fitted area, including extrapolated tails, is used for k. Direct finite-window integration is shown for comparison and retains signed residuals. It can miss thermal power.
+- Correction factor 0.8174 is an approximate optical lever correction, not a universal constant. The SHO approximation does not account for frequency-dependent hydrodynamic loading, detector transfer function, aliasing, laser spot geometry or systematic InvOLS error.
+- A stable fit does not establish absolute calibration accuracy. Do not treat the nominal manufacturer value as a fit target.
 
-Headerless comma-separated files (extension optional):
-- Old format: `DIFF,SUM` (specify actual sampling frequency manually).
-- New format: `DIFF,SUM,AbsoluteTicks,RelativeTicks` (40 MHz FPGA clock default, U32 rollover handled).
-- ZIP archives containing either format; hidden Mac metadata is ignored. Select one or more thermal records and optional distinct background records.
+## Performance
 
-All selected files use the same calibration settings. For measurements with different InvOLS or fallback rates, analyze separately. The app blocks thermal calibration for nonuniform absolute timestamps. Equal timestamps spacing does not prove that the ADC itself produces fresh independent samples every loop. Relative/absolute tick differences are flagged, not silently corrected.
-
-## Suggested starting settings: Dec. 4 AC40 in liquid
-
-- Mode: `2 DIFF / SUM`; **verify this is the same signal used for contact InvOLS**.
-- InvOLS: 150 nm per normalized unit; temperature 298 K.
-- C = 0.8174 (approximate conventional rectangular-beam correction; change to a validated value for your geometry and laser spot). C = 1 reports the uncorrected apparent k.
-- Welch: Hann, 32768 samples, 50% overlap.
-- Mode 1: 8–90 kHz, f0 guess 31 kHz, Q guess 1.8.
-- White background, Log PSD residuals. Compare other background models and narrower/wider fit bands.
-- Optional mode 2: 180–300 kHz, 235 kHz initial guess. Its identity is not assumed; only mode 1 area determines k.
-- Older Dec. 3 liquid data: actual sampling rate was not measured; 207 kHz is only an estimate from resonance matching, not an independent calibration.
-
-## Mathematics
-
-One-sided Welch density S(f) is fitted to a normalized SHO plus background:
-
-```
-S_mode(f) = [2 A / (pi f0 Q)] / [(1-(f/f0)^2)^2 + (f/(f0 Q))^2]
-k = C k_B T / (InvOLS_m^2 A)
-```
-
-A is the analytic area of the modeled PSD from zero to infinity. f0 is the undamped natural frequency, not the peak position in a damped spectrum. The optional second mode is fitted jointly with the same background and contributes no area to the first-mode k. A diagnostic finite-band integral is also reported; excluded bins are reconstructed from the first-mode fit. This finite-band estimate is generally higher than full-area k when thermal tails are omitted. Negative residual bins are retained to avoid positive clipping bias.
-
-A laser-off raw DIFF spectrum is scaled by `(normalization factor / mean SUM)^2` (or unity in raw mode), including the common additional gain. This is an approximation, not a measurement of all laser-on optical noise. A rigid-chip background can instead use the same signal convention. Measured backgrounds are interpolated onto the thermal spectrum's frequency grid; fit bins outside their bandwidth are excluded. Check their timing before use.
-
-Log residuals, relative residuals and linear residuals are selectable; none is an exact confidence interval for the fitted k. Between-file SD reflects repeatability, not systematic errors. Nonuniform timestamps require a different spectral analysis; no silent interpolation is performed. Aliasing, detector bandwidth, electronic gain, laser geometry, fluid hydrodynamics and contact calibration errors are not corrected automatically. A full Sader–Bellon model is not implemented. Nominal k is displayed for comparison only and never constrains fitting.
-
-## References
-
-- Sader et al., geometry and optical lever sensitivity: https://pubmed.ncbi.nlm.nih.gov/25430115/
-- Accuracy of AFM cantilever thermal calibration in fluid of varying viscosities: https://pmc.ncbi.nlm.nih.gov/articles/PMC13749077/
-- One-step calibration in liquid: https://doi.org/10.3389/fphy.2020.00301
+CSV parsing, PSD and fitting are cached separately. Changing only InvOLS, temperature or correction factor does not redo the PSD or resonance fit. Upload transfer, plotting and Streamlit cache serialization may still take time. The previous full-featured interface and report tools remain in Git history; v4 focuses on a single calibration and spectrum CSV export.
 
 ## Tests
 
-`python test_thermal.py` checks analytic area normalization, synthetic fit recovery, timestamp rollover and normalization scaling. The fitting core was also tested on all five Dec. 4 recordings; with the defaults above the mean corrected k is approximately 0.298 N/m (uncorrected ~0.365 N/m), not a validated absolute calibration. `python test_reporting.py` checks peak picking, averaging on a shared grid and PNG, HTML and PDF export. Browser interaction testing has not been performed.
-
-## Git workflow
-
-The repository is initialized on `main`. To publish it, create an empty repository on your preferred Git hosting service, then run:
-
-```sh
-git remote add origin <YOUR_REPOSITORY_URL>
-git push -u origin main
+```bash
+python test_thermal.py
+python test_reporting.py
+python test_simple.py
 ```
-
-Set your own local commit identity for future commits with `git config user.name` and `git config user.email`. Experimental data, exported reports, virtual environments and local secrets are excluded by `.gitignore`.
