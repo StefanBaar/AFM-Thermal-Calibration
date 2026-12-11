@@ -34,3 +34,10 @@ If a fit fails or reaches a parameter bound, results are suppressed. A resolved 
 ## 4. Sensitivity and export
 
 Press the sidebar sensitivity button to refit across FFT sizes and frequency windows, plotting the selected method(s). Thermal sensitivity uses full fitted peak area for a consistent comparison. These sweeps are diagnostics, not confidence intervals. Export the spectrum CSV (signed residuals, masks and fitted curves) and calibration JSON (method, coefficient, fit, acquisition and thermal settings). The GUI caches file parsing, PSD and fitting separately. Changing InvOLS or A does not recalculate the PSD or fit.
+
+
+## v7 diagnostics
+
+The default Welch likelihood minimizes the sum of log(model PSD) + measured PSD/model PSD over retained fit bins. This is a Gamma-periodogram likelihood up to a common factor; overlapping windows and neighboring bins are not fully independent. Use the legacy log or linear objective for sensitivity comparisons.
+
+Spectral lines are marked and classified using independent native-grid detection in the cantilever and detector recordings. Only narrow peaks above the adjustable local threshold are flagged. A detected match is a frequency coincidence, not proof of causality. Excluding lines leaves the original PSD intact; for finite-window integration the flagged bins are filled with the fitted continuum. The optional residual ratio plot makes remaining deviations visible. Use the equation panel for the exact expressions and symbol definitions.

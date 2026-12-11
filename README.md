@@ -1,4 +1,4 @@
-# AFM calibration — v6
+# AFM calibration — v7
 
 ## Installation
 
@@ -37,3 +37,12 @@ These are model-, geometry- and medium-specific empirical coefficients. Do not a
 ## Tests
 
 `python test_thermal.py`, `python test_simple.py`, `python test_reporting.py`, `python test_gci.py`.
+
+## v7: fitting and interference
+
+- Default fit: Welch gamma-likelihood objective (constant effective averages), excluding automatically detected narrow lines. Linear and legacy log-PSD objectives remain selectable. The model remains an SHO; systematic residuals are not removed by changing the objective.
+- The spike detector compares each spectrum on its native frequency grid, using a 4 kHz local median, 5 dB default excess, narrow half-prominence width and three-bin matching tolerance. Detection is heuristic; shared lines suggest shared interference, and unmatched lines do not prove optical origin. Use a contemporaneous detector recording.
+- Exclusion removes detected intervals from fitting, not from the displayed raw PSD. In direct-integration modes, flagged bins are replaced with the fitted thermal continuum when exclusion is enabled; finite-band integration is a trapezoid sum on the sampled grid. Exports include both the original and integration PSD and the interference mask.
+- The optional residual plot and 1/f noise floor help diagnose model mismatch. The default 16,384-sample Welch FFT has 58.1 Hz resolution at 952.381 kHz.
+- An equation reference with symbol definitions is shown below the plots. The GCI reference remains specific to the SHO model, cantilever geometry and medium.
+- Test case: recording 095449, detector 101149, 8–90 kHz, 16,384 samples, InvOLS 250 nm/unit, 298 K, C=0.8174. Legacy log fit without exclusion: thermal 0.27192 N/m, GCI 0.10107 N/m. Likelihood with 5 dB exclusion: thermal 0.26856 N/m, GCI 0.10231 N/m. Residual low-frequency mismatch remains.

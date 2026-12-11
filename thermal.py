@@ -73,17 +73,23 @@ def fit_psd(f, p, ranges, guesses, excluded=(), background='White', measured_bg=
         params += [f0,q,area]; lower += [lo,.1,1e-24]; upper += [hi,1e5,max(area*1e8,1e8)]
     if background in ('White','Measured + white'):
         params += [max(np.percentile(y-fixed[mask],15),1e-6)]; lower += [1e-12]; upper += [max(y.max()*1e3,1e3)]
-    if background=='White + 1/f':
+    if background in ('White + 1/f','Measured + white + 1/f'):
         params += [max(np.percentile(y,10),1e-6), max(np.percentile(y,10)*.1,1e-6)]; lower += [1e-12,1e-12]; upper += [1e8,1e8]
     fref=float(np.median(x))
     def evaluate(fv, z, b):
         modes=[sho(fv,*z[3*i:3*i+3]) for i in range(len(ranges))]
         base=b.copy(); n=3*len(ranges)
         if background in ('White','Measured + white'): base += z[n]
-        elif background=='White + 1/f': base += z[n]+z[n+1]*fref/np.maximum(fv,f[1])
+        elif background in ('White + 1/f','Measured + white + 1/f'): base += z[n]+z[n+1]*fref/np.maximum(fv,f[1])
         return modes,base
     def residual(logz):
         modes,base=evaluate(x,np.exp(logz),fixed[mask]); pred=np.maximum(base+np.sum(modes,axis=0),1e-100)
+        if weighting=='Welch likelihood':
+            # Gamma likelihood for averaged periodogram (constant effective averages).
+            # Signed square-root deviance, stable near the optimum.
+            t=np.log(y)-np.log(pred)
+            dev=np.maximum(np.expm1(t)-t,0.)
+            return np.sign(t)*np.sqrt(2*dev)
         if weighting=='Log PSD': return np.log(pred)-np.log(y)
         if weighting=='Relative PSD': return (pred-y)/y
         return pred-y
