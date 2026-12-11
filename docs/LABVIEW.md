@@ -17,10 +17,6 @@ The machine-specific `.aliases`, `.lvlps` and `.UserState` files are intentional
 
 ## FPGA.vi
 
-![FPGA front panel](../labview/html/FPGA/FPGAp.jpg)
-
-The panel shows raw DIFF and SUM, three stage-position sensor indicators, stage controls and offsets, stage conversion factor, output indicators, sampling interval, transfer switch, tick count and FPGA stop.
-
 ![FPGA block diagram — sensor inputs and stage outputs](../labview/html/FPGA/FPGAd.jpg)
 
 ### Sensor Inputs loop
