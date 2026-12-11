@@ -25,6 +25,7 @@ def show_equations(st, mode, weighting, thermal_on, gci_on, method, res, area, c
         with right:
             st.markdown('**Resonance parameters**')
             st.latex(r'f_{\rm peak}=f_0\sqrt{1-1/(2Q^2)}')
+            st.caption('f₀ is a parameter of the SHO fit, not the largest PSD bin. Manual mode holds f₀ fixed while optimizing Q, I and background.')
             st.caption(f"f₀ = {res['f0_Hz']/1000:.3f} kHz · Q = {res['Q']:.4f} · peak = {res['peak_Hz']/1000:.3f} kHz. Peak formula applies for Q > 1/√2.")
             if thermal_on:
                 st.markdown('**Thermal amplitude method**')

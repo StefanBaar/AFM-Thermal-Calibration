@@ -24,8 +24,8 @@ def psd(key, _a, fs, n, mode, dark):
     return calculate(_a, fs, n, mode, dark)
 
 @st.cache_data(max_entries=64, show_spinner=False)
-def fit(key, _s, _b, lo, hi, mode, extra, weighting, excluded, colored):
-    return analyze(_s, _b, lo, hi, mode, extra, weighting, excluded, colored)
+def fit(key, _s, _b, lo, hi, mode, extra, weighting, excluded, colored, fixed_f0=None):
+    return analyze(_s, _b, lo, hi, mode, extra, weighting, excluded, colored, fixed_f0)
 
 @st.cache_data(max_entries=32, show_spinner=False)
 def spike_scan(key, _s, _b, threshold):
@@ -65,6 +65,8 @@ with st.sidebar:
             il = st.number_input('Integration lower', min_value=.001, value=default_lo, key=f'il_{medium}')
             ih = st.number_input('Integration upper', min_value=.002, value=default_hi, key=f'ih_{medium}')
         method = st.radio('Thermal area', ['Full fitted resonance', 'Measured finite-window area', 'Measured area + fitted tails'])
+    frequency_mode = st.radio('Natural frequency f₀', ['Automatic fit', 'Manual (fixed f₀)'], help='Manual locks f₀; Q, area and background are refitted. f₀ is not the PSD maximum.')
+    frequency_slot = st.empty()
     st.header('Spectrum')
     n = st.selectbox('Welch FFT samples', [1024,2048,4096,8192,16384,32768,65536,131072], index=4, help='Frequency resolution = sample rate / FFT samples. Hann window and 50% overlap are fixed.')
     extra = st.checkbox('Fit extra white noise floor', value=True) if v is not None else True
@@ -102,14 +104,34 @@ try:
         return psd(sk, sa, fs, nn, mode, False), (psd(bk, ba, fs, nn, mode, True) if ba is not None else None)
     def detect(ss, bb, nn):
         return spike_scan((sk,bk,fs,nn,mode), ss, bb, threshold)
-    def fitted(ss, bb, nn, lower, upper):
+    def fitted(ss, bb, nn, lower, upper, fixed_khz=None):
         ex = tuple((z['lo_Hz'],z['hi_Hz']) for z in detect(ss,bb,nn)) if reject else ()
-        return fit((sk,bk,fs,nn,mode,extra), ss, bb, lower*1000, upper*1000, mode, extra, weighting, ex, colored)
+        return fit((sk,bk,fs,nn,mode,extra), ss, bb, lower*1000, upper*1000, mode, extra, weighting, ex, colored, None if fixed_khz is None else fixed_khz*1000)
     s, b = spectra(n)
     if b is not None and abs(b[2]['sum_mean']) > .05:
         raise ValueError('Detector background SUM is not near zero. Select a laser-OFF recording.')
     spikes = detect(s,b,n)
-    r = fitted(s,b,n,lo,hi)
+    automatic = fitted(s,b,n,lo,hi)
+    auto_res = automatic['fit']['results'][0]
+    auto_khz = auto_res['f0_Hz']/1000
+    # Include fit settings in the widget identity so a new recording or fit
+    # automatically initializes the slider to its own unconstrained solution.
+    context=(sk,bk,fs,n,mode,lo,hi,extra,weighting,reject,threshold,colored)
+    slider_key='f0_'+hashlib.sha256(repr(context).encode()).hexdigest()[:20]
+    fixed_khz=None
+    with frequency_slot.container():
+        st.caption(f"Automatic f₀: {auto_khz:.3f} kHz · peak: {auto_res['peak_Hz']/1000:.3f} kHz")
+        if frequency_mode == 'Manual (fixed f₀)':
+            step=.01 if hi-lo>.05 else .0001
+            low=float(round((np.floor(lo/step+1e-9)+1)*step,6))
+            high=float(round((np.ceil(hi/step-1e-9)-1)*step,6))
+            if high<=low: raise ValueError('Fit window too narrow for frequency slider.')
+            def reset_frequency():
+                st.session_state[slider_key]=float(np.clip(round(auto_khz/step)*step,low,high))
+            if slider_key not in st.session_state: reset_frequency()
+            fixed_khz=st.slider('Fixed f₀ (kHz)',min_value=low,max_value=high,step=float(step),format='%.4f' if step<.01 else '%.2f',key=slider_key)
+            st.button('Reset f₀ to automatic',on_click=reset_frequency)
+    r = automatic if fixed_khz is None else fitted(s,b,n,lo,hi,fixed_khz)
     f = r['f']
     limit = min(s[0][-1], b[0][-1] if b is not None else s[0][-1])/1000
     mask = (f>=il*1000)&(f<=ih*1000)&np.isfinite(r['clean'])
@@ -139,8 +161,10 @@ valid = r['fit']['success'] and not r['fit']['at_bound'] and res['Q']>1/np.sqrt(
 metrics = []
 if thermal_on: metrics.append(('Thermal k (N/m)', f'{kt:.4f}' if np.isfinite(kt) else '—'))
 if gci_on: metrics.append(('Sader–GCI k (N/m)', f'{kg:.4f}'))
-metrics += [('f₀ (kHz)',f"{res['f0_Hz']/1000:.2f}"),('Q',f"{res['Q']:.2f}")]
+metrics += [('f₀ (kHz)',f"{res['f0_Hz']/1000:.2f}"),('Fitted peak (kHz)',f"{res['peak_Hz']/1000:.2f}"),('Q',f"{res['Q']:.2f}")]
 for col,(label,value) in zip(st.columns(len(metrics)),metrics): col.metric(label,value if valid else '—')
+if fixed_khz is not None:
+    st.caption(f"Manual f₀ constraint · Q, area and background refitted. Fit residual RMS: {r['fit']['rms_residual']:.4g} (automatic: {automatic['fit']['rms_residual']:.4g}).")
 if not valid: st.warning('Unreliable fit: adjust the fit limits to isolate the fundamental resonance.')
 if gci_on and valid and infer:
     implied = inferred_invols(area,kg,temp,corr)
@@ -174,6 +198,13 @@ for row in (1,2):
     else: fig.add_vrect(x0=lo,x1=hi,fillcolor='#64748b',opacity=.07,line_width=0,row=row,col=1)
     for xx in (lo,hi): fig.add_vline(x=xx,line_dash='dot',line_color='#64748b',row=row,col=1)
     fig.add_vline(x=res['f0_Hz']/1000,line_dash='dash',line_color=colors['fit'],row=row,col=1)
+    if res['Q']>1/np.sqrt(2):
+        fig.add_vline(x=res['peak_Hz']/1000,line_dash='dashdot',line_color='#a855f7',row=row,col=1)
+    if fixed_khz is not None:
+        fig.add_vline(x=auto_khz,line_dash='dot',line_color='#94a3b8',row=row,col=1)
+# Legend keys for frequency markers, without duplicating traces in both panels.
+for label,color,dash in [('Natural f₀',colors['fit'],'dash'),('Fitted PSD peak','#a855f7','dashdot')]+([('Automatic f₀','#94a3b8','dot')] if fixed_khz is not None else []):
+    fig.add_scatter(x=[None],y=[None],mode='lines',line=dict(color=color,dash=dash),name=label,row=1,col=1)
 fig.add_hline(y=0,line_dash='dot',row=2,col=1)
 xmin=0 if view=='Full spectrum' else max(0,min(lo,il)*.5)
 xmax=limit if view=='Full spectrum' else min(limit,max(hi,ih)*1.12)
@@ -210,7 +241,7 @@ st.plotly_chart(fig,use_container_width=True)
 if thermal_on:
     st.caption(f'Green = integration window ({100*bandmodel/area:.1f}% of fitted power); dotted = fit limits. Full-fit area includes tails.')
 else:
-    st.caption('Shaded = fit window; dashed green = fitted natural frequency. GCI does not integrate the peak.')
+    st.caption('Shaded = fit window. GCI does not integrate the peak.')
 
 if reject and thermal_on and method!='Full fitted resonance':
     st.caption('Flagged interference bins in measured integration are replaced by fitted thermal PSD; original data remain unchanged.')
@@ -248,7 +279,7 @@ if sweep:
     rows=[]
     for nn in (2048,4096,8192,16384,32768,65536):
         try:
-            ss,bb=spectra(nn); z=results(fitted(ss,bb,nn,lo,hi))
+            ss,bb=spectra(nn); z=results(fitted(ss,bb,nn,lo,hi,fixed_khz))
             if z is not None: rows.append((nn,z))
         except ValueError: continue
     draw(rows,'FFT samples',True)
@@ -256,7 +287,7 @@ if sweep:
     for fac in (.5,.75,1,1.25,1.5):
         center=res['f0_Hz']/1000; l=max(.001,center+(lo-center)*fac); h=min(limit,center+(hi-center)*fac)
         try:
-            z=results(fitted(s,b,n,l,h))
+            z=results(fitted(s,b,n,l,h,fixed_khz))
             if z is not None: rows.append((f'{l:.1f}–{h:.1f}',z))
         except ValueError: continue
     draw(rows,'Fit window (kHz)')
@@ -267,7 +298,7 @@ with st.sidebar:
     if r['measured'] is not None: export['detector_scaled_PSD']=r['measured']
     st.download_button('Export spectrum CSV',export.to_csv(index=False),'spectrum.csv')
     st.download_button('Export spectral spikes CSV',pd.DataFrame(spikes,columns=['f_Hz','on_Hz','off_Hz','on_dB','off_dB','status','lo_Hz','hi_Hz']).to_csv(index=False),'spikes.csv')
-    summary=dict(fit_objective=weighting,exclude_spikes=reject,spike_threshold_dB=threshold,colored_background=colored,method=selected,medium=medium,signal=mode,fit_valid=bool(valid),f0_Hz=res['f0_Hz'],Q=res['Q'],fs_Hz=s[2]['fs'],welch_samples=n,fit_window_kHz=[lo,hi],background=('measured' if b is not None else 'fitted white'),thermal_k_N_m=float(kt) if valid and np.isfinite(kt) else None,gci_k_N_m=float(kg) if valid and np.isfinite(kg) else None)
+    summary=dict(frequency_mode=frequency_mode,automatic_f0_Hz=auto_res['f0_Hz'],fixed_f0_Hz=None if fixed_khz is None else fixed_khz*1000,peak_Hz=res['peak_Hz'],fit_residual_rms=r['fit']['rms_residual'],automatic_fit_residual_rms=automatic['fit']['rms_residual'],fit_objective=weighting,exclude_spikes=reject,spike_threshold_dB=threshold,colored_background=colored,method=selected,medium=medium,signal=mode,fit_valid=bool(valid),f0_Hz=res['f0_Hz'],Q=res['Q'],fs_Hz=s[2]['fs'],welch_samples=n,fit_window_kHz=[lo,hi],background=('measured' if b is not None else 'fitted white'),thermal_k_N_m=float(kt) if valid and np.isfinite(kt) else None,gci_k_N_m=float(kg) if valid and np.isfinite(kg) else None)
     if thermal_on: summary.update(invols_nm=inv,temperature_K=temp,correction=corr,integration_window_kHz=[il,ih],thermal_area_method=method)
     if gci_on: summary.update(gci_preset=preset,A_nN_s1p3_per_m=a_nano,gci_inferred_invols_nm=inferred_invols(area,kg,temp,corr) if valid and infer else None)
     if gci_on and infer: summary.update(temperature_K=temp,correction=corr)

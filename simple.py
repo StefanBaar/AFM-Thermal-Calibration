@@ -16,7 +16,7 @@ def calculate(a,fs,n,mode,dark=False):
     if not i['uniform']: raise ValueError('Nonuniform timestamps: ordinary Welch PSD is not valid.')
     return f,p,i
 
-def analyze(signal,background,lo,hi,mode,extra=True,weighting='Log PSD',excluded=(),colored=False):
+def analyze(signal,background,lo,hi,mode,extra=True,weighting='Log PSD',excluded=(),colored=False,fixed_f0=None):
     f,p,i=signal
     measured=None
     if background is not None:
@@ -33,6 +33,6 @@ def analyze(signal,background,lo,hi,mode,extra=True,weighting='Log PSD',excluded
     guess=float(x[np.argmax(smooth)]); guess=np.clip(guess,lo+(hi-lo)*.02,hi-(hi-lo)*.02)
     bg_model=('White' if measured is None else ('Measured + white' if extra else 'Measured only'))
     if colored and (extra or measured is None): bg_model='White + 1/f' if measured is None else 'Measured + white + 1/f'
-    r=fit_psd(f,p,[(lo,hi)],[(guess,2.)],background=bg_model,measured_bg=measured,weighting=weighting,excluded=excluded)
+    r=fit_psd(f,p,[(lo,hi)],[(guess,2.)],background=bg_model,measured_bg=measured,weighting=weighting,excluded=excluded,fixed_f0=fixed_f0)
     clean=p-r['background']; area=trapezoid(clean[mask],f[mask]); fraction=trapezoid(r['modes'][0][mask],f[mask])/r['results'][0]['area']
     return dict(f=f,p=p,measured=measured,clean=clean,fit=r,band_area=area,fraction=fraction)

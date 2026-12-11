@@ -52,7 +52,7 @@ def sho(f, f0, q, area):
     return (2*area/(np.pi*f0*q))/((1-r*r)**2+(r/q)**2)
 
 
-def fit_psd(f, p, ranges, guesses, excluded=(), background='White', measured_bg=None, weighting='Log PSD', gain_bg=1.):
+def fit_psd(f, p, ranges, guesses, excluded=(), background='White', measured_bg=None, weighting='Log PSD', gain_bg=1., fixed_f0=None):
     """Simultaneous area-normalized SHO fit; one range per mode, plus common floor."""
     mask=np.zeros(len(f),dtype=bool)
     for lo,hi in ranges: mask |= (f>=lo)&(f<=hi)
@@ -82,8 +82,18 @@ def fit_psd(f, p, ranges, guesses, excluded=(), background='White', measured_bg=
         if background in ('White','Measured + white'): base += z[n]
         elif background in ('White + 1/f','Measured + white + 1/f'): base += z[n]+z[n+1]*fref/np.maximum(fv,f[1])
         return modes,base
+    # Remove locked frequencies from the optimizer, rather than merely changing
+    # the initial guess or using almost-equal bounds.
+    free=np.ones(len(params),dtype=bool)
+    if fixed_f0 is not None:
+        if len(ranges)!=1 or not np.isfinite(fixed_f0) or not ranges[0][0]<fixed_f0<ranges[0][1]:
+            raise ValueError('Fixed f0 must lie strictly inside the single-mode fit window.')
+        params[0]=float(fixed_f0); free[0]=False
+    template=np.asarray(params,dtype=float)
+    def unpack(logz):
+        z=template.copy(); z[free]=np.exp(logz); return z
     def residual(logz):
-        modes,base=evaluate(x,np.exp(logz),fixed[mask]); pred=np.maximum(base+np.sum(modes,axis=0),1e-100)
+        modes,base=evaluate(x,unpack(logz),fixed[mask]); pred=np.maximum(base+np.sum(modes,axis=0),1e-100)
         if weighting=='Welch likelihood':
             # Gamma likelihood for averaged periodogram (constant effective averages).
             # Signed square-root deviance, stable near the optimum.
@@ -93,14 +103,14 @@ def fit_psd(f, p, ranges, guesses, excluded=(), background='White', measured_bg=
         if weighting=='Log PSD': return np.log(pred)-np.log(y)
         if weighting=='Relative PSD': return (pred-y)/y
         return pred-y
-    res=least_squares(residual,np.log(params),bounds=(np.log(lower),np.log(upper)),max_nfev=1000)
-    z=np.exp(res.x); modes,base=evaluate(f,z,fixed); modes=np.asarray(modes)*scale; base=base*scale
+    res=least_squares(residual,np.log(template[free]),bounds=(np.log(np.asarray(lower)[free]),np.log(np.asarray(upper)[free])),max_nfev=1000)
+    z=unpack(res.x); modes,base=evaluate(f,z,fixed); modes=np.asarray(modes)*scale; base=base*scale
     results=[]
     for i in range(len(ranges)):
         f0,q,area=z[3*i:3*i+3]; area*=scale
         peak=f0*np.sqrt(max(0,1-1/(2*q*q)))
         results.append(dict(f0_Hz=float(f0), Q=float(q), peak_Hz=float(peak), area=float(area), peak_background_ratio=float(sho(peak,f0,q,area)/max(np.interp(peak,f,base),1e-100))))
-    return dict(modes=modes, background=base, total=base+modes.sum(axis=0), results=results, mask=mask, success=bool(res.success), at_bound=bool(np.any(res.active_mask)), rms_residual=float(np.sqrt(np.mean(res.fun**2))))
+    return dict(f0_fixed=fixed_f0 is not None, modes=modes, background=base, total=base+modes.sum(axis=0), results=results, mask=mask, success=bool(res.success), at_bound=bool(np.any(res.active_mask)), rms_residual=float(np.sqrt(np.mean(res.fun**2))))
 
 
 def calibration(area, invols_nm, temp, correction):

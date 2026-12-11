@@ -1,4 +1,4 @@
-# AFM calibration — v7
+# AFM calibration — v8
 
 ## Installation
 
@@ -46,3 +46,11 @@ These are model-, geometry- and medium-specific empirical coefficients. Do not a
 - The optional residual plot and 1/f noise floor help diagnose model mismatch. The default 16,384-sample Welch FFT has 58.1 Hz resolution at 952.381 kHz.
 - An equation reference with symbol definitions is shown below the plots. The GCI reference remains specific to the SHO model, cantilever geometry and medium.
 - Test case: recording 095449, detector 101149, 8–90 kHz, 16,384 samples, InvOLS 250 nm/unit, 298 K, C=0.8174. Legacy log fit without exclusion: thermal 0.27192 N/m, GCI 0.10107 N/m. Likelihood with 5 dB exclusion: thermal 0.26856 N/m, GCI 0.10231 N/m. Residual low-frequency mismatch remains.
+
+## v8: natural-frequency adjustment
+
+- Automatic mode jointly fits the SHO natural frequency f₀, Q, integrated area and background.
+- Manual mode initializes a sidebar slider from the automatic result and fixes f₀ during refitting. Q, area and background are optimized again. Reset restores the automatic frequency to slider resolution. Changing the fit context initializes a new slider.
+- The green dashed marker is f₀; the purple dash-dot marker is the fitted SHO maximum, f_peak = f₀ sqrt(1 − 1/(2Q²)) for Q > 1/sqrt(2). Manual mode also shows the automatic f₀ as a grey dotted marker.
+- Both k values, residual comparisons, exports and optional sensitivity analysis use the selected fit. Manual constraints are diagnostic, not an independent calibration. The JSON records automatic and fixed frequencies and residuals.
+- Run `python test_fixed_frequency.py` for locked-frequency and peak-position tests.

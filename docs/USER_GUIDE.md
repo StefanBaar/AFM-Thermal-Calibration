@@ -41,3 +41,7 @@ Press the sidebar sensitivity button to refit across FFT sizes and frequency win
 The default Welch likelihood minimizes the sum of log(model PSD) + measured PSD/model PSD over retained fit bins. This is a Gamma-periodogram likelihood up to a common factor; overlapping windows and neighboring bins are not fully independent. Use the legacy log or linear objective for sensitivity comparisons.
 
 Spectral lines are marked and classified using independent native-grid detection in the cantilever and detector recordings. Only narrow peaks above the adjustable local threshold are flagged. A detected match is a frequency coincidence, not proof of causality. Excluding lines leaves the original PSD intact; for finite-window integration the flagged bins are filled with the fitted continuum. The optional residual ratio plot makes remaining deviations visible. Use the equation panel for the exact expressions and symbol definitions.
+
+## Natural frequency (v8)
+
+Choose Automatic fit or Manual (fixed f₀) in the sidebar. In manual mode, adjust the slider to constrain the natural frequency and refit all remaining free parameters. Reset returns to the automatic solution at the slider resolution. The green dashed line shows f₀, and the purple dash-dot line shows the fitted resonance PSD maximum. For low Q these frequencies differ; the GCI equation uses f₀, not the maximum PSD bin. Compare the residual RMS against automatic mode before interpreting a constrained result.
