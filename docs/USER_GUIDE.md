@@ -45,3 +45,15 @@ Spectral lines are marked and classified using independent native-grid detection
 ## Natural frequency (v8)
 
 Choose Automatic fit or Manual (fixed f₀) in the sidebar. In manual mode, adjust the slider to constrain the natural frequency and refit all remaining free parameters. Reset returns to the automatic solution at the slider resolution. The green dashed line shows f₀, and the purple dash-dot line shows the fitted resonance PSD maximum. For low Q these frequencies differ; the GCI equation uses f₀, not the maximum PSD bin. Compare the residual RMS against automatic mode before interpreting a constrained result.
+
+### Natural frequency and spectral maximum
+
+The frequency explanation directly below the PSD plots evaluates the SHO relation
+`f_max = f0 * sqrt(1 - 1/(2*Q**2))` using the current fit. The fitted natural
+frequency `f0` is the GCI input; `f_max` is the maximum of the thermal SHO
+component, not the largest raw PSD bin or the maximum including background.
+The purple marker shows `f_max`, and the green marker shows `f0`. At
+`Q <= 1/sqrt(2)` there is no nonzero-frequency PSD maximum. Manual mode fixes
+`f0` and refits Q, so the displayed peak and shift update automatically.
+This relationship is exact for the SHO model; frequency-dependent damping
+in liquid can cause deviations from that model.

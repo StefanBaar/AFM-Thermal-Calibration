@@ -10,7 +10,7 @@ from simple import parse, calculate, analyze
 from thermal import calibration
 from gci import PRESETS, stiffness, inferred_invols
 from spikes import compare as compare_spikes
-from equations import show_equations
+from equations import show_equations, show_frequency_relation
 
 st.set_page_config(page_title='AFM calibration', layout='wide')
 st.title('AFM calibration')
@@ -161,7 +161,7 @@ valid = r['fit']['success'] and not r['fit']['at_bound'] and res['Q']>1/np.sqrt(
 metrics = []
 if thermal_on: metrics.append(('Thermal k (N/m)', f'{kt:.4f}' if np.isfinite(kt) else '—'))
 if gci_on: metrics.append(('Sader–GCI k (N/m)', f'{kg:.4f}'))
-metrics += [('f₀ (kHz)',f"{res['f0_Hz']/1000:.2f}"),('Fitted peak (kHz)',f"{res['peak_Hz']/1000:.2f}"),('Q',f"{res['Q']:.2f}")]
+metrics += [('f₀ (kHz)',f"{res['f0_Hz']/1000:.2f}"),('fₘₐₓ (kHz)',f"{res['peak_Hz']/1000:.2f}"),('Q',f"{res['Q']:.2f}")]
 for col,(label,value) in zip(st.columns(len(metrics)),metrics): col.metric(label,value if valid else '—')
 if fixed_khz is not None:
     st.caption(f"Manual f₀ constraint · Q, area and background refitted. Fit residual RMS: {r['fit']['rms_residual']:.4g} (automatic: {automatic['fit']['rms_residual']:.4g}).")
@@ -203,7 +203,7 @@ for row in (1,2):
     if fixed_khz is not None:
         fig.add_vline(x=auto_khz,line_dash='dot',line_color='#94a3b8',row=row,col=1)
 # Legend keys for frequency markers, without duplicating traces in both panels.
-for label,color,dash in [('Natural f₀',colors['fit'],'dash'),('Fitted PSD peak','#a855f7','dashdot')]+([('Automatic f₀','#94a3b8','dot')] if fixed_khz is not None else []):
+for label,color,dash in [('Natural f₀',colors['fit'],'dash'),('PSD maximum fₘₐₓ','#a855f7','dashdot')]+([('Automatic f₀','#94a3b8','dot')] if fixed_khz is not None else []):
     fig.add_scatter(x=[None],y=[None],mode='lines',line=dict(color=color,dash=dash),name=label,row=1,col=1)
 fig.add_hline(y=0,line_dash='dot',row=2,col=1)
 xmin=0 if view=='Full spectrum' else max(0,min(lo,il)*.5)
@@ -238,6 +238,7 @@ fig.update_yaxes(type='linear',title_text=f'PSD ({unit})',row=2,col=1)
 fig.update_xaxes(range=[xmin,xmax]); fig.update_xaxes(title_text='Frequency (kHz)',row=2,col=1)
 fig.update_layout(height=750,legend=dict(orientation='h',y=-.13),margin=dict(l=85,r=20,t=55,b=100),hovermode='x unified')
 st.plotly_chart(fig,use_container_width=True)
+show_frequency_relation(st, res)
 if thermal_on:
     st.caption(f'Green = integration window ({100*bandmodel/area:.1f}% of fitted power); dotted = fit limits. Full-fit area includes tails.')
 else:

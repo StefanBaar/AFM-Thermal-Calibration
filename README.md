@@ -54,3 +54,15 @@ These are model-, geometry- and medium-specific empirical coefficients. Do not a
 - The green dashed marker is f₀; the purple dash-dot marker is the fitted SHO maximum, f_peak = f₀ sqrt(1 − 1/(2Q²)) for Q > 1/sqrt(2). Manual mode also shows the automatic f₀ as a grey dotted marker.
 - Both k values, residual comparisons, exports and optional sensitivity analysis use the selected fit. Manual constraints are diagnostic, not an independent calibration. The JSON records automatic and fixed frequencies and residuals.
 - Run `python test_fixed_frequency.py` for locked-frequency and peak-position tests.
+
+### Natural frequency and spectral maximum
+
+The frequency explanation directly below the PSD plots evaluates the SHO relation
+`f_max = f0 * sqrt(1 - 1/(2*Q**2))` using the current fit. The fitted natural
+frequency `f0` is the GCI input; `f_max` is the maximum of the thermal SHO
+component, not the largest raw PSD bin or the maximum including background.
+The purple marker shows `f_max`, and the green marker shows `f0`. At
+`Q <= 1/sqrt(2)` there is no nonzero-frequency PSD maximum. Manual mode fixes
+`f0` and refits Q, so the displayed peak and shift update automatically.
+This relationship is exact for the SHO model; frequency-dependent damping
+in liquid can cause deviations from that model.

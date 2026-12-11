@@ -1,5 +1,31 @@
 """Compact equation reference for the actual calibration implementation."""
 
+import math
+
+
+def show_frequency_relation(st, res):
+    """Always-visible explanation of the two frequency markers below the PSD."""
+    f0 = res['f0_Hz'] / 1000
+    q = res['Q']
+    st.markdown('**Natural frequency vs. PSD maximum**')
+    st.caption('f₀ (green dashed): undamped natural frequency of the fitted SHO. '
+               'fₘₐₓ (purple dash-dot): maximum of the fitted thermal PSD H(f), '
+               'not the largest measured bin or the maximum of H(f) + background. '
+               'Q: quality factor (smaller Q means stronger damping).')
+    st.latex(r'\frac{dH}{df}=0\quad\Longrightarrow\quad f_{\max}=f_0\sqrt{1-\frac{1}{2Q^2}}\qquad(Q>1/\sqrt{2})')
+    if q > 1 / math.sqrt(2):
+        peak = res['peak_Hz'] / 1000
+        shift = 100 * (1 - peak / f0)
+        st.latex(rf'f_{{\max}}={f0:.3f}\sqrt{{1-\frac{{1}}{{2({q:.4f})^2}}}}\simeq {peak:.3f}\;\mathrm{{kHz}}')
+        st.caption(f'Current fit: f₀ − fₘₐₓ = {f0-peak:.3f} kHz ({shift:.2f}% of f₀). '
+                   'The frequencies approach each other for large Q.')
+    else:
+        st.caption('Q ≤ 1/√2: the fitted SHO has no nonzero-frequency PSD maximum (maximum at DC).')
+    st.caption('Automatic mode fits f₀ and Q together; manual mode fixes f₀ and refits Q. '
+               'GCI uses f₀, not fₘₐₓ. This relation is exact for the SHO model, '
+               'not necessarily for a real liquid spectrum with frequency-dependent damping.')
+
+
 def show_equations(st, mode, weighting, thermal_on, gci_on, method, res, area, chosen, inv, temp, corr, a_nano, reject, colored, measured, extra, n, info):
     with st.expander('Equations and symbols', expanded=True):
         left,right=st.columns(2)
@@ -23,10 +49,6 @@ def show_equations(st, mode, weighting, thermal_on, gci_on, method, res, area, c
             objectives={'Welch likelihood':r'\min\sum_{j\in F}[\log P_{\rm model,j}+P_{D,j}/P_{\rm model,j}]','Log PSD':r'\min\sum_{j\in F}[\log P_{\rm model,j}-\log P_{D,j}]^2','Linear PSD':r'\min\sum_{j\in F}[P_{\rm model,j}-P_{D,j}]^2'}
             st.latex(objectives[weighting]); st.caption('F: selected fitting bins'+(' excluding detected narrow lines.' if reject else '.'))
         with right:
-            st.markdown('**Resonance parameters**')
-            st.latex(r'f_{\rm peak}=f_0\sqrt{1-1/(2Q^2)}')
-            st.caption('f₀ is a parameter of the SHO fit, not the largest PSD bin. Manual mode holds f₀ fixed while optimizing Q, I and background.')
-            st.caption(f"f₀ = {res['f0_Hz']/1000:.3f} kHz · Q = {res['Q']:.4f} · peak = {res['peak_Hz']/1000:.3f} kHz. Peak formula applies for Q > 1/√2.")
             if thermal_on:
                 st.markdown('**Thermal amplitude method**')
                 st.latex(r'I_{\rm band}=\int_{f_l}^{f_u}P_{\rm clean}^{*}(f)\,df')
