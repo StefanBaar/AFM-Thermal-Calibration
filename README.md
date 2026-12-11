@@ -48,7 +48,7 @@ The spike table compares peaks in laser-ON and laser-OFF spectra. The equation r
 
 ### 2.1 Raw detector and sampling
 
-The new acquisition stores `DIFF,SUM,absolute ticks,relative ticks`. Default normalized deflection is
+The current acquisition stores `DIFF,SUM,absolute ticks,relative ticks`. Default normalized deflection is
 
 $$D(t)=\frac{2V_{\mathrm{DIFF}}(t)}{V_{\mathrm{SUM}}(t)}.$$
 
