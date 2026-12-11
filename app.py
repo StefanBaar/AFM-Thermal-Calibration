@@ -11,6 +11,7 @@ from thermal import calibration
 from gci import PRESETS, stiffness, inferred_invols
 from spikes import compare as compare_spikes
 from equations import show_equations, show_frequency_relation
+from theory import show_theory
 
 st.set_page_config(page_title='AFM calibration', layout='wide')
 st.title('AFM calibration')
@@ -261,6 +262,7 @@ with st.expander('Spectral spikes', expanded=True):
     st.caption('Detection uses local PSD excess and narrow width; a frequency match is not proof of a common source. Non-detection is not proof of absence. Matching tolerance: three FFT bins of the coarser grid or combined half-width, whichever is larger.')
     if b is None: st.caption('Upload a detector-only recording to compare peaks.')
 show_equations(st, mode, weighting, thermal_on, gci_on, method, res, area, chosen, inv, temp, corr, a_nano, reject, colored, b is not None, extra, n, s[2])
+show_theory(st, res, inv, kt, kg, s[2], n, il, ih)
 
 if sweep:
     def results(rr):

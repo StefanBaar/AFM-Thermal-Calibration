@@ -57,3 +57,8 @@ The purple marker shows `f_max`, and the green marker shows `f0`. At
 `f0` and refits Q, so the displayed peak and shift update automatically.
 This relationship is exact for the SHO model; frequency-dependent damping
 in liquid can cause deviations from that model.
+
+
+## Interactive theory and acquisition source (v10)
+
+The independent plots below the main PSD and equations illustrate damping and the f_max/f0 relation, finite-window integration, InvOLS/gain dependence, and Welch FFT length/overlap. The illustration sliders never change the fitted spectrum or reported stiffness. For the actual acquisition program, see [AFM6 LabVIEW walkthrough](LABVIEW.md).

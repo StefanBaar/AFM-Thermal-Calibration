@@ -1,4 +1,4 @@
-# AFM calibration — v8
+# AFM calibration — v10
 
 ## Installation
 
@@ -66,3 +66,40 @@ The purple marker shows `f_max`, and the green marker shows `f0`. At
 `f0` and refits Q, so the displayed peak and shift update automatically.
 This relationship is exact for the SHO model; frequency-dependent damping
 in liquid can cause deviations from that model.
+
+## Interactive theory plots (v10)
+
+Under the measured PSD plots and equation reference, adjust the independent illustration controls for:
+
+- SHO damping: natural frequency, Q, peak position, equal-area vs peak-normalized spectra, and f_max/f0 as a function of Q.
+- Finite integration: shaded band, captured thermal variance, and the finite/full-area stiffness ratio.
+- InvOLS and constant detector gain: inverse-square thermal stiffness sensitivity versus unchanged GCI stiffness when the shape is unchanged.
+- Welch FFT length and overlap: Hann-segment layout, frequency resolution and number of averaged segments.
+
+These local controls are initialized from the fitted recording and **do not change the calibration**. The actual fitting parameters remain in the sidebar. The underlying v9 SHO fit, spike detector and calibration methods are unchanged.
+
+## LabVIEW acquisition (AFM6)
+
+The original [LabVIEW project](labview/SpringConstantAFM6.lvproj), [Host.vi](labview/Host.vi), [FPGA.vi](labview/FPGA.vi), compiled bitfile and complete HTML exports are included under `labview/`. The project targets the NI PXIe-7858R with a 40 MHz onboard clock. See the [detailed LabVIEW walkthrough](docs/LABVIEW.md) for hardware settings, acquisition sequence, CSV format and safe operation.
+
+### Host VI — front panel and block diagram
+
+![Host VI front panel](labview/html/HOST/Hostp.jpg)
+
+![Host VI block diagram](labview/html/HOST/Hostd.jpg)
+
+The host opens and resets the FPGA, configures/starts the DMA FIFO, runs the FPGA and enables transfer. It reads blocks of `2^Power of 2` FIFO elements, decimates the four channels, displays DIFF/SUM, a PSD and histogram, and saves a time-domain CSV on SAVE. Normal shutdown disables transfer, stops the FIFO, resets the FPGA and closes the reference.
+
+### FPGA VI — front panel and block diagram
+
+![FPGA VI front panel](labview/html/FPGA/FPGAp.jpg)
+
+![FPGA VI block diagram](labview/html/FPGA/FPGAd.jpg)
+
+The Sensor Inputs loop reads raw DIFF/SUM, records absolute and relative FPGA ticks and transfers four FIFO elements per sample. The Stage Outputs loop controls analog stage outputs independently. **Verify safe stage settings and tip retraction before running:** this VI writes analog outputs, and the host resets the FPGA. Source and bitfile are preserved as supplied; local machine-specific state is omitted.
+
+The FIFO order is SUM, DIFF, absolute ticks, relative ticks; the saved CSV order is **DIFF, SUM, absolute ticks, relative ticks**. The LabVIEW preview uses the requested sampling interval, but Python uses the measured 40 MHz ticks (42 ticks = 1.05 µs = 952.381 kHz). See [Host HTML](labview/html/HOST/Host.html) and [FPGA HTML](labview/html/FPGA/FPGA.html) for all original screenshots and alternate case diagrams.
+
+### Validation
+
+Run `python test_theory.py` for the peak-ratio and integration illustrations, plus the existing `test_*.py` scripts. No LabVIEW hardware execution or compilation has been performed. The theoretical sliders are explanatory, not evidence that the SHO model fully describes the measured liquid spectrum.
