@@ -12,6 +12,8 @@ from gci import PRESETS, stiffness, inferred_invols
 from spikes import compare as compare_spikes
 from equations import show_equations, show_frequency_relation
 from theory import show_theory
+import sader
+from sensitivity import scenarios, show_sensitivity
 
 st.set_page_config(page_title='AFM calibration', layout='wide')
 st.title('AFM calibration')
@@ -37,9 +39,10 @@ with st.sidebar:
     u = st.file_uploader('Cantilever — laser ON', key='signal')
     v = st.file_uploader('Detector — laser OFF (optional)', key='background')
     st.header('Calibration')
-    selected = st.radio('Method', ['Thermal amplitude', 'Sader–GCI', 'Both'], index=2)
-    thermal_on = selected != 'Sader–GCI'
-    gci_on = selected != 'Thermal amplitude'
+    selected = st.radio('Method', ['Thermal amplitude', 'Sader–GCI', 'Conventional Sader', 'Thermal + GCI', 'All three'], index=4)
+    thermal_on = selected in ('Thermal amplitude','Thermal + GCI','All three')
+    gci_on = selected in ('Sader–GCI','Thermal + GCI','All three')
+    sader_on = selected in ('Conventional Sader','All three')
     medium = st.radio('Medium', ['Liquid', 'Air'], horizontal=True)
     mode = st.selectbox('Signal convention', ['2 DIFF / SUM', 'DIFF / SUM', 'Raw DIFF', '2 DIFF / mean SUM', 'DIFF / mean SUM'])
     inv = st.number_input('InvOLS (nm/V or nm/unit)', min_value=.001, value=250.) if thermal_on else None
@@ -53,18 +56,34 @@ with st.sidebar:
         else:
             a_nano = PRESETS[preset]
             st.caption(f'A = {a_nano:g} nN·s^1.3/m · [source](https://doi.org/10.3389/fphy.2020.00301)')
-    nominal = st.number_input('Reference k (N/m; optional)', min_value=0., value=.09, format='%.4f')
+    geometry = None
+    probe = None
+    if sader_on:
+        st.subheader('Conventional Sader')
+        probe = st.selectbox('Geometry preset', ['AC40','AC160','Custom rectangular'])
+        L0,b0 = sader.GEOMETRY.get(probe,(38.,16.))
+        L = st.number_input('Free length L (µm)', min_value=.01,value=L0,key='length_'+probe)
+        width = st.number_input('Width b (µm)',min_value=.01,value=b0,key='width_'+probe)
+        fluid = st.selectbox('Fluid properties', (['Water (25 °C)','Custom'] if medium=='Liquid' else ['Air (25 °C, 1 atm)','Custom']),key='fluid_'+medium)
+        rho0,eta0 = sader.FLUIDS['Water (25 °C)' if medium=='Liquid' else 'Air (25 °C, 1 atm)']
+        rho = st.number_input('Density ρ (kg/m³)',min_value=.000001,value=rho0,format='%.6f',key='rho_'+medium+'_'+fluid,disabled=fluid!='Custom')
+        eta = st.number_input('Viscosity η (mPa·s)',min_value=.000001,value=eta0,format='%.6f',key='eta_'+medium+'_'+fluid,disabled=fluid!='Custom')
+        hydromodel = st.selectbox('Hydrodynamic function',sader.MODELS)
+        geometry = (L,width,rho,eta,hydromodel)
+        st.caption('Nominal geometry is editable. For PBS select Custom; water is only a proxy.')
+        if gci_on and preset and preset!='Custom A' and not preset.startswith(probe+' '): st.warning('GCI and geometry presets refer to different cantilevers. Select matching inputs before comparing.')
+    nominal = st.number_input('Reference k (N/m; optional)', min_value=0., value=26. if probe=='AC160' else .09, format='%.4f',key='nominal_'+str(probe))
     st.header('Frequency windows (kHz)')
-    default_lo, default_hi = (8., 90.) if medium == 'Liquid' else (50., 160.)
-    lo = st.number_input('Fit lower', min_value=.001, value=default_lo, key=f'lo_{medium}')
-    hi = st.number_input('Fit upper', min_value=.002, value=default_hi, key=f'hi_{medium}')
+    default_lo, default_hi = ((50.,250.) if medium=='Liquid' else (180.,420.)) if probe=='AC160' else ((8.,90.) if medium=='Liquid' else (50.,160.))
+    lo = st.number_input('Fit lower', min_value=.001, value=default_lo, key=f'lo_{medium}_{probe}')
+    hi = st.number_input('Fit upper', min_value=.002, value=default_hi, key=f'hi_{medium}_{probe}')
     il, ih = lo, hi
     method = 'Full fitted resonance'
     if thermal_on:
         follow = st.checkbox('Integration window = fit window', value=True)
         if not follow:
-            il = st.number_input('Integration lower', min_value=.001, value=default_lo, key=f'il_{medium}')
-            ih = st.number_input('Integration upper', min_value=.002, value=default_hi, key=f'ih_{medium}')
+            il = st.number_input('Integration lower', min_value=.001, value=default_lo, key=f'il_{medium}_{probe}')
+            ih = st.number_input('Integration upper', min_value=.002, value=default_hi, key=f'ih_{medium}_{probe}')
         method = st.radio('Thermal area', ['Full fitted resonance', 'Measured finite-window area', 'Measured area + fitted tails'])
     frequency_mode = st.radio('Natural frequency f₀', ['Automatic fit', 'Manual (fixed f₀)'], help='Manual locks f₀; Q, area and background are refitted. f₀ is not the PSD maximum.')
     frequency_slot = st.empty()
@@ -86,12 +105,15 @@ with st.sidebar:
         fs = st.number_input('Fallback sample rate (Hz)', min_value=1., value=952380.952381)
     sweep = st.button('Check window / FFT sensitivity')
 
+if gci_on and sader_on and probe in sader.GEOMETRY and preset and preset != 'Custom A' and not preset.startswith(probe+' '):
+    a_nano = None
 if u is None:
     st.info('Drop a cantilever recording in the sidebar.')
     st.stop()
 if gci_on and not a_nano:
-    st.info('Enter a validated GCI coefficient A in the sidebar.')
-    st.stop()
+    st.warning('GCI not calculated: select a matching probe coefficient or enter a validated custom A. Other selected methods remain available.')
+    gci_on = False
+    if not thermal_on and not sader_on: st.stop()
 try:
     def uploaded(obj):
         blob = obj.getvalue()
@@ -158,14 +180,24 @@ def kval(a):
 chosen = {'Full fitted resonance':area, 'Measured finite-window area':direct, 'Measured area + fitted tails':direct+tails}[method]
 kt = kval(chosen)
 kg = stiffness(res['f0_Hz'],res['Q'],a_nano) if gci_on else np.nan
+ks, re, gi = (np.nan,np.nan,np.nan)
+if sader_on:
+    try:
+        ks,re,gi = map(float,sader.calculate(res['f0_Hz'],res['Q'],*geometry))
+    except ValueError as e:
+        st.error(str(e))
 valid = r['fit']['success'] and not r['fit']['at_bound'] and res['Q']>1/np.sqrt(2)
 metrics = []
 if thermal_on: metrics.append(('Thermal k (N/m)', f'{kt:.4f}' if np.isfinite(kt) else '—'))
 if gci_on: metrics.append(('Sader–GCI k (N/m)', f'{kg:.4f}'))
+if sader_on: metrics.append(('Conventional Sader k (N/m)', f'{ks:.4f}' if np.isfinite(ks) else '—'))
 metrics += [('f₀ (kHz)',f"{res['f0_Hz']/1000:.2f}"),('fₘₐₓ (kHz)',f"{res['peak_Hz']/1000:.2f}"),('Q',f"{res['Q']:.2f}")]
 for col,(label,value) in zip(st.columns(len(metrics)),metrics): col.metric(label,value if valid else '—')
 if fixed_khz is not None:
     st.caption(f"Manual f₀ constraint · Q, area and background refitted. Fit residual RMS: {r['fit']['rms_residual']:.4g} (automatic: {automatic['fit']['rms_residual']:.4g}).")
+if sader_on and np.isfinite(ks):
+    st.caption(f'Conventional Sader: Re = {re:.3g} · Γᵢ = {gi:.4g} · L/b = {geometry[0]/geometry[1]:.2f}')
+    for warning in sader.warnings(res['f0_Hz'],res['Q'],*geometry): st.warning(warning)
 if not valid: st.warning('Unreliable fit: adjust the fit limits to isolate the fundamental resonance.')
 if gci_on and valid and infer:
     implied = inferred_invols(area,kg,temp,corr)
@@ -173,6 +205,7 @@ if gci_on and valid and infer:
 if valid:
     compare = []
     if thermal_on and gci_on and np.isfinite(kt): compare.append(f'Thermal / GCI = {kt/kg:.2f}×')
+    if sader_on and gci_on and np.isfinite(ks): compare.append(f'Sader / GCI = {ks/kg:.2f}×')
     if nominal: compare.append(f'Reference k = {nominal:g} N/m')
     if compare: st.caption(' · '.join(compare))
 if res['f0_Hz']/res['Q']/s[2]['df'] < 5:
@@ -243,7 +276,7 @@ show_frequency_relation(st, res)
 if thermal_on:
     st.caption(f'Green = integration window ({100*bandmodel/area:.1f}% of fitted power); dotted = fit limits. Full-fit area includes tails.')
 else:
-    st.caption('Shaded = fit window. GCI does not integrate the peak.')
+    st.caption('Shaded = fit window. Sader methods do not integrate the peak.')
 
 if reject and thermal_on and method!='Full fitted resonance':
     st.caption('Flagged interference bins in measured integration are replaced by fitted thermal PSD; original data remain unchanged.')
@@ -262,6 +295,19 @@ with st.expander('Spectral spikes', expanded=True):
     st.caption('Detection uses local PSD excess and narrow width; a frequency match is not proof of a common source. Non-detection is not proof of absence. Matching tolerance: three FFT bins of the coarser grid or combined half-width, whichever is larger.')
     if b is None: st.caption('Upload a detector-only recording to compare peaks.')
 show_equations(st, mode, weighting, thermal_on, gci_on, method, res, area, chosen, inv, temp, corr, a_nano, reject, colored, b is not None, extra, n, s[2])
+if sader_on:
+    with st.expander('Conventional Sader equations and symbols',expanded=True):
+        st.latex(r'k_S=0.1906\rho Lb^2 Q(2\pi f_0)^2\Gamma_i(\mathrm{Re}),\qquad \mathrm{Re}=\rho(2\pi f_0)b^2/(4\eta)')
+        st.caption('L: free length (m); b: width (m); ρ: density (kg/m³); η: dynamic viscosity (Pa·s); Q: fitted quality factor; f₀: fitted SHO frequency (Hz), used as the weak-damping resonance approximation; Γᵢ: dissipative hydrodynamic function.')
+        st.latex(r'\Gamma_{\rm rect}=\Omega(\mathrm{Re})\left[1+\frac{4iK_1(-i\sqrt{i\mathrm{Re}})}{\sqrt{i\mathrm{Re}}K_0(-i\sqrt{i\mathrm{Re}})}\right]')
+        st.latex(r'\Gamma_{i,\rm Maali}=3.8018/\sqrt{2\mathrm{Re}}+2.7364/(2\mathrm{Re})')
+        st.caption('K₀, K₁: modified Bessel functions; Ω: rectangular correction (Sader 1998, Eqs. 21–22). Selected model: '+geometry[-1]+'. This changes the calibration equation, not the SHO fit.')
+        st.markdown('[Sader 1999](https://doi.org/10.1063/1.1150021) · [Sader 1998](https://doi.org/10.1063/1.368002) · [Maali 2005](https://doi.org/10.1063/1.1873060)')
+if valid:
+    @st.fragment
+    def parameter_sensitivity_panel():
+        show_sensitivity(st,scenarios(res['f0_Hz'],res['Q'],chosen if thermal_on else None,inv,temp,corr,a_nano if gci_on else None,geometry if sader_on and np.isfinite(ks) else None))
+    parameter_sensitivity_panel()
 show_theory(st, res, inv, kt, kg, s[2], n, il, ih)
 
 if sweep:
@@ -271,6 +317,7 @@ if sweep:
         vals={}
         if thermal_on: vals['Thermal (full fit)']=kval(rr0['area'])
         if gci_on: vals['Sader–GCI']=stiffness(rr0['f0_Hz'],rr0['Q'],a_nano)
+        if sader_on: vals['Conventional Sader']=float(sader.calculate(rr0['f0_Hz'],rr0['Q'],*geometry)[0])
         return vals
     def draw(rows, label, logarithmic=False):
         if not rows: return
@@ -301,8 +348,9 @@ with st.sidebar:
     if r['measured'] is not None: export['detector_scaled_PSD']=r['measured']
     st.download_button('Export spectrum CSV',export.to_csv(index=False),'spectrum.csv')
     st.download_button('Export spectral spikes CSV',pd.DataFrame(spikes,columns=['f_Hz','on_Hz','off_Hz','on_dB','off_dB','status','lo_Hz','hi_Hz']).to_csv(index=False),'spikes.csv')
-    summary=dict(frequency_mode=frequency_mode,automatic_f0_Hz=auto_res['f0_Hz'],fixed_f0_Hz=None if fixed_khz is None else fixed_khz*1000,peak_Hz=res['peak_Hz'],fit_residual_rms=r['fit']['rms_residual'],automatic_fit_residual_rms=automatic['fit']['rms_residual'],fit_objective=weighting,exclude_spikes=reject,spike_threshold_dB=threshold,colored_background=colored,method=selected,medium=medium,signal=mode,fit_valid=bool(valid),f0_Hz=res['f0_Hz'],Q=res['Q'],fs_Hz=s[2]['fs'],welch_samples=n,fit_window_kHz=[lo,hi],background=('measured' if b is not None else 'fitted white'),thermal_k_N_m=float(kt) if valid and np.isfinite(kt) else None,gci_k_N_m=float(kg) if valid and np.isfinite(kg) else None)
+    summary=dict(active_methods=[m for m,on in [('thermal',thermal_on),('gci',gci_on),('conventional_sader',sader_on)] if on],frequency_mode=frequency_mode,automatic_f0_Hz=auto_res['f0_Hz'],fixed_f0_Hz=None if fixed_khz is None else fixed_khz*1000,peak_Hz=res['peak_Hz'],fit_residual_rms=r['fit']['rms_residual'],automatic_fit_residual_rms=automatic['fit']['rms_residual'],fit_objective=weighting,exclude_spikes=reject,spike_threshold_dB=threshold,colored_background=colored,method=selected,medium=medium,signal=mode,fit_valid=bool(valid),f0_Hz=res['f0_Hz'],Q=res['Q'],fs_Hz=s[2]['fs'],welch_samples=n,fit_window_kHz=[lo,hi],background=('measured' if b is not None else 'fitted white'),thermal_k_N_m=float(kt) if valid and np.isfinite(kt) else None,gci_k_N_m=float(kg) if valid and np.isfinite(kg) else None)
     if thermal_on: summary.update(invols_nm=inv,temperature_K=temp,correction=corr,integration_window_kHz=[il,ih],thermal_area_method=method)
     if gci_on: summary.update(gci_preset=preset,A_nN_s1p3_per_m=a_nano,gci_inferred_invols_nm=inferred_invols(area,kg,temp,corr) if valid and infer else None)
     if gci_on and infer: summary.update(temperature_K=temp,correction=corr)
+    if sader_on: summary.update(sader_k_N_m=ks if valid and np.isfinite(ks) else None,sader_geometry_preset=probe,sader_length_um=L,sader_width_um=width,sader_density_kg_m3=rho,sader_viscosity_mPa_s=eta,sader_hydrodynamic_function=hydromodel,sader_Re=re if np.isfinite(re) else None,sader_gamma_i=gi if np.isfinite(gi) else None,sader_warnings=sader.warnings(res['f0_Hz'],res['Q'],*geometry) if np.isfinite(ks) else ['Nonphysical result'])
     st.download_button('Export calibration JSON',json.dumps(summary,indent=2),'calibration.json')

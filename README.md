@@ -1,6 +1,6 @@
 # AFM cantilever spring-constant calibration (AFM6)
 
-A local Python/Streamlit application and LabVIEW FPGA acquisition program for measuring the fundamental thermal resonance of AFM cantilevers. The application extracts the spring constant by **thermal amplitude** (equipartition) and/or **modified Sader–GCI** (resonance frequency and damping). Both methods use the same passive thermal-noise recording; no active oscillation is required.
+A local Python/Streamlit application and LabVIEW FPGA acquisition program for measuring the fundamental thermal resonance of AFM cantilevers. The application extracts the spring constant by **thermal amplitude** (equipartition), **modified Sader–GCI** (reference coefficient), and **conventional Sader** (dimension-based hydrodynamic calculation). All three methods use the same passive thermal-noise recording; no active oscillation is required.
 
 **Experimental status:** AC40 and AC160 have been tested on AFM6. The AC40 resonance is resolved in liquid, but its thermal-amplitude stiffness is substantially higher than its GCI estimate. The initial AC160 recording is limited by noise and stored-signal resolution; a reliable calibration has not yet been obtained. These are preliminary instrument results, not traceable reference calibrations.
 
@@ -25,8 +25,9 @@ On Windows activate with `.venv\Scripts\activate`. Open <http://localhost:8501>.
 |---|---|
 | Cantilever — laser ON | Upload the time-domain cantilever recording. |
 | Detector — laser OFF (optional) | Upload a separate raw detector recording with the laser off. |
-| Method | Thermal amplitude, Sader–GCI or both. |
+| Method | Thermal amplitude, Sader–GCI, conventional Sader, Thermal + GCI or All three. |
 | Medium / GCI coefficient | Select the corresponding AC40 reference or a validated custom coefficient. |
+| Conventional Sader | AC40 / AC160 / custom geometry, L and b, density and dynamic viscosity, full rectangular or Maali hydrodynamic function. |
 | Signal convention / InvOLS | Select the same signal definition used for static sensitivity calibration. InvOLS is needed for thermal stiffness only. |
 | Fit lower / upper | Restrict optimization to the first resonance and nearby background. |
 | Thermal area / integration limits | Full fitted resonance, measured finite-band area, or measured area with fitted tails. |
@@ -40,9 +41,9 @@ Unzip data archives before uploading. The input is a headerless **time-domain CS
 
 ### Main window
 
-The result strip gives thermal k and/or GCI k, f₀, fₘₐₓ and Q. The measured and background-subtracted spectra share frequency coordinates. Blue is measured data, orange is the scaled dark spectrum, grey is the total fitted background, and green is the thermal model (plus background in the upper panel). The green shading indicates the finite integration region; in full-fit mode the reported thermal stiffness includes the entire analytic SHO area, not just the shaded region. GCI-only mode shows the fitting band instead. Green dashed and purple dash-dot markers identify f₀ and fₘₐₓ, respectively. The optional residual plot exposes model mismatch. Very high spikes can be clipped by the detail-view axis; the full-height option exposes them.
+The result strip gives the selected stiffness estimate(s), f₀, fₘₐₓ and Q. The measured and background-subtracted spectra share frequency coordinates. Blue is measured data, orange is the scaled dark spectrum, grey is the total fitted background, and green is the thermal model (plus background in the upper panel). The green shading indicates the finite integration region; in full-fit mode the reported thermal stiffness includes the entire analytic SHO area, not just the shaded region. Sader-only and GCI-only modes show the fitting band instead. Green dashed and purple dash-dot markers identify f₀ and fₘₐₓ, respectively. The optional residual plot exposes model mismatch. Very high spikes can be clipped by the detail-view axis; the full-height option exposes them.
 
-The spike table compares peaks in laser-ON and laser-OFF spectra. The equation reference and independent theory sliders below the spectra illustrate the SHO shape, peak shift, integration fraction, InvOLS, detector gain and Welch segmentation. These illustrative sliders do **not** change the actual fit. Window/FFT sensitivity is calculated on request. Export spectrum CSV, spike CSV and calibration JSON using the sidebar. See [User guide](docs/USER_GUIDE.md) for additional details.
+The spike table compares peaks in laser-ON and laser-OFF spectra. The equation reference and independent theory sliders below the spectra illustrate the SHO shape, peak shift, integration fraction, InvOLS, detector gain and Welch segmentation. These illustrative sliders do **not** change the actual fit. The parameter sensitivity panel compares exact one-at-a-time perturbations, shows an input sweep and a width/Q heatmap; window/FFT sensitivity re-fits the data on request. Export spectrum CSV, spike CSV and calibration JSON using the sidebar. See [User guide](docs/USER_GUIDE.md) for additional details.
 
 ## 2. Signal processing and spectral model
 
@@ -131,19 +132,49 @@ A narrow integration band omits thermal power and can overestimate k. The fit wi
 
 ### 3.2 Modified Sader–GCI
 
-The conventional Sader approach uses hydrodynamic drag on a cantilever of known geometry, with fluid density, viscosity, resonance frequency and Q [4]. This app implements the **reference-coefficient GCI variant**, not the conventional dimension-based hydrodynamic calculation:
+The conventional Sader approach uses hydrodynamic drag on a cantilever of known geometry, with fluid density, viscosity, resonance frequency and Q [4]. The **reference-coefficient GCI variant** instead uses:
 
 $$k_{\mathrm{GCI}}=A_{\mathrm{GCI}} Q f_0^{1.3}.$$
 
 $A_{\mathrm{GCI}}$ has units N·s¹·³/m when f₀ is in Hz. The sidebar displays it in **nN·s¹·³/m**, so the value is multiplied by $10^{-9}$ internally. A is an empirical reference coefficient, **not a spring constant** or a fitted peak area. It depends on probe geometry, fluid and PSD model. Sumbul et al. [6] report AC40 coefficients of 0.634 (air) and 87.7 (liquid, SHO) in these displayed units, based on their reference population. These are useful for corresponding experimental conditions, not universal constants. No AC160 coefficient has been validated for this setup; use a validated custom coefficient only when available. Never use the AC40 coefficient for AC160.
 
-GCI does not require InvOLS or integrated thermal variance. A frequency-independent detector gain leaves the ideal shape, and thus GCI k, unchanged. Frequency-dependent gain, unresolved resonance, noise or an inappropriate coefficient can still bias it. Both methods share the same fitted spectrum; GCI is independent of amplitude calibration, but the two estimates are not statistically independent.
+GCI does not require InvOLS or integrated thermal variance. A frequency-independent detector gain leaves the ideal shape, and thus GCI k, unchanged. Frequency-dependent gain, unresolved resonance, noise or an inappropriate coefficient can still bias it. All three methods share the same fitted spectrum. GCI and conventional Sader are independent of absolute amplitude calibration, but the estimates are not statistically independent.
 
 If GCI k is independently trustworthy, an effective optical sensitivity can be inferred:
 
 $$s_{\mathrm{GCI}}=\sqrt{\frac{Ck_BT}{k_{\mathrm{GCI}}I}}.$$
 
 This should be compared with, not automatically substituted for, contact-calibrated InvOLS.
+
+### 3.3 Conventional Sader (dimension-based)
+
+$$k_S=0.1906\rho Lb^2 Q(2\pi f_0)^2\Gamma_i(\mathrm{Re}),\qquad \mathrm{Re}=\frac{\rho(2\pi f_0)b^2}{4\eta}.$$
+
+$L$ and $b$ are free length and width (m), $\rho$ is fluid density (kg/m³), $\eta$ is dynamic viscosity (Pa·s), $f_0$ is the fluid-loaded SHO frequency parameter (Hz), $Q$ is quality factor and $\Gamma_i$ is the dissipative hydrodynamic function. The original calibration assumes weak damping and a thin slender rectangular beam [4,10]. The app defaults to the Sader (1998) rectangular complex hydrodynamic function (Bessel functions and rational correction, Eqs. 18,20–22 [10]); the Maali approximation [11] is selectable for comparison:
+
+$$\Gamma_{i,\mathrm{Maali}}=3.8018/\sqrt{2\mathrm{Re}}+2.7364/(2\mathrm{Re}).$$
+
+Use the sidebar geometry preset as a starting point (AC40: 38 × 16 µm; AC160: 160 × 40 µm), and enter actual measured dimensions if possible. Water and air presets are approximate values at 25 °C; select Custom for measured PBS properties. No InvOLS or coefficient A is required. Changing geometry or fluid parameters does not re-fit the SHO. Both hydrodynamic functions are used in the stiffness equation only, not a full hydrodynamic PSD model. Low Q, short/wide geometry and extrapolated Re are flagged. See [detailed Sader method and derivation](docs/SADER.md).
+
+### 3.4 Required parameters and shared analysis inputs
+
+| Input | Thermal amplitude | Sader–GCI | Conventional Sader |
+|---|---|---|---|
+| Time series, sampling rate, FFT/fit window and background settings | Shared | Shared | Shared |
+| Fitted natural frequency $f_0$ (Hz) | Fit | Yes | Yes |
+| Fitted quality factor $Q$ | Fit | Yes | Yes |
+| First-mode variance $I$ (signal²), integration choice | Yes | No | No |
+| InvOLS $s$ (nm/signal unit) | Yes | No | No |
+| Temperature $T$ (K) | Yes | No (unless inferred InvOLS) | Indirectly via fluid properties |
+| Optical/mode correction $C$ | Yes | No (unless inferred InvOLS) | No |
+| Validated reference coefficient $A$ (nN·s¹·³/m) | No | Yes | No |
+| Free length $L$ (µm), width $b$ (µm) | Geometry may affect C | Implicit in A | Yes |
+| Fluid density $\rho$ (kg/m³), dynamic viscosity $\eta$ (mPa·s) | No | Implicit in A | Yes |
+| Hydrodynamic function | No | Implicit in A | Yes |
+| Thickness or Young's modulus | Not direct | No | Not direct |
+| Manufacturer nominal k | Comparison only | Comparison only | Comparison only |
+
+The common spectrum must resolve the first flexural resonance, and no method is independent of the quality of that fit. Only the thermal amplitude result requires calibrated absolute signal amplitude.
 
 ## 4. Model limitations and uncertainty
 
@@ -154,6 +185,18 @@ Repeatability and accuracy differ. For small independent errors, approximate rel
 $$\left(\frac{u(k_{\mathrm{th}})}{k_{\mathrm{th}}}\right)^2\approx \left(\frac{u(C)}{C}\right)^2+\left(\frac{u(T)}{T}\right)^2+4\left(\frac{u(s)}{s}\right)^2+\left(\frac{u(I)}{I}\right)^2.$$
 
 For GCI the log-linear sensitivity is $d\ln k=d\ln A+d\ln Q+1.3\,d\ln f_0$; covariance of fitted f₀ and Q should be included in uncertainty estimation. Neither expression covers uncharacterized systematic errors. A 10% InvOLS uncertainty produces about 20% stiffness uncertainty to first order. The app's sensitivity sweeps are diagnostics, not a calibrated confidence interval. A successful numerical fit is not proof of physical validity. See the traceability study [7] for independent comparisons of AFM calibration methods.
+
+### Parameter sensitivity
+
+Define $g=d\ln\Gamma_i/d\ln\mathrm{Re}$. The conventional Sader logarithmic response is
+
+$$d\ln k_S=d\ln L+d\ln Q+(2+g)d\ln f_0+(2+2g)d\ln b+(1+g)d\ln\rho-g\,d\ln\eta.$$
+
+At the current AC40 liquid fit, a ±10% frequency variation changes conventional Sader stiffness by approximately −14.1%/+14.8%; ±10% Q or length gives ±10%, width approximately −9.0%/+9.0%, density −4.6%/+4.4% and viscosity −5.6%/+5.4%. For GCI, ±10% in f₀ gives −12.8%/+13.2% and Q or A varies linearly. For thermal amplitude, −10%/+10% InvOLS gives +23.5%/−17.4% in k. These are exact one-at-a-time scenarios, not confidence intervals or known parameter uncertainties.
+
+![One-at-a-time parameter sensitivity for all three methods](docs/figures/calibration-parameter-sensitivity.png)
+
+The interactive panel below the spectra includes an adjustable perturbation range, individual parameter curve, numerical logarithmic derivatives, and joint width/Q heatmap. These do not modify the calibration. Use the sidebar window/FFT sensitivity button to evaluate changes in fitted f₀ and Q themselves. Actual parameter errors can be correlated; model bias and detector transfer function remain separate sources of uncertainty. Do not tune inputs to match nominal k. See [uncertainty details](docs/SADER.md).
 
 ## 5. Experimental results on AFM6
 
@@ -174,8 +217,10 @@ Manufacturer nominal stiffness: 0.09 N/m [8]. Example reanalysis of recording `0
 | RMS (static InvOLS convention) | 111.90 pm |
 | Thermal k (full SHO) | 0.26856 N/m |
 | Modified Sader–GCI k | 0.10231 N/m |
+| Conventional Sader (38 × 16 µm, water at 25 °C, rectangular) | 0.09602 N/m |
+| Conventional Sader (same inputs, Maali) | 0.09628 N/m |
 
-The GCI value is close to nominal, whereas thermal amplitude is about three times nominal and 2.63 times GCI. This does **not** establish which is absolutely correct. At nominal stiffness and the assumed correction, the expected RMS in the static-sensitivity convention is approximately 193 pm. Candidate causes include optical correction, dynamic detector transfer function, background, surface proximity and model mismatch; nominal stiffness is not a measurement of an individual cantilever. An independent air calibration and contemporaneous dark measurement are needed.
+The GCI and conventional Sader values are close to nominal; they share f₀ and Q and their agreement is not independent validation. AC40 is short/wide and strongly damped, outside the ideal weak-damping slender-beam assumptions. The thermal amplitude result is about three times nominal and 2.63 times GCI. This does **not** establish which is absolutely correct. At nominal stiffness and the assumed correction, the expected RMS in the static-sensitivity convention is approximately 193 pm. Candidate causes include optical correction, dynamic detector transfer function, background, surface proximity and model mismatch; nominal stiffness is not a measurement of an individual cantilever. An independent air calibration and contemporaneous dark measurement are needed.
 
 ### AC160 — initial thermal signal not resolved reliably
 
@@ -221,6 +266,8 @@ The sensor loop reads raw DIFF and SUM, records absolute and relative ticks and 
 - `app.py`: sidebar controls, plots, analysis orchestration and exports.
 - `simple.py`, `thermal.py`: CSV parsing, timestamps, Welch spectra, background, SHO fit and equipartition.
 - `gci.py`: published reference-coefficient calculation and inferred InvOLS.
+- `sader.py`: conventional dimension-based calibration, rectangular and Maali hydrodynamic functions.
+- `sensitivity.py`: interactive parameter perturbation plots and derivatives.
 - `spikes.py`, `reporting.py`: interference detection and export.
 - `equations.py`, `theory.py`: equations and interactive explanatory figures.
 - `labview/`: acquisition project, VIs, bitfile and original HTML exports.
@@ -232,7 +279,7 @@ Run the numerical tests from the repository root:
 for test in test_*.py; do python "$test" || exit 1; done
 ```
 
-The numerical tests and AC40/AC160 reanalysis are reproducible with the original recordings and settings above. The screenshot comes from a real earlier application session. This documentation revision does not change the calibration algorithms or LabVIEW code; the current browser interface and LabVIEW hardware have not been newly exercised.
+The numerical tests and AC40/AC160 reanalysis are reproducible with the original recordings and settings above. The screenshot comes from a real earlier application session. The new conventional Sader implementation and sensitivity calculations have numerical tests. The previous PSD/thermal/GCI algorithms and original LabVIEW code are unchanged; the current browser interface and LabVIEW hardware have not been newly exercised.
 
 ## References
 
@@ -245,3 +292,6 @@ The numerical tests and AC40/AC160 reanalysis are reproducible with the original
 7. Atomic force microscope cantilever flexural stiffness calibration: Toward a standard traceable method. [Open full text](https://pmc.ncbi.nlm.nih.gov/articles/PMC4550330/).
 8. Olympus, BL-AC40TS-C2. [Manufacturer specification](https://support.olympus.co.jp/en/support/dl/insg/probe/manual/bl-ac40ts-c2_manu_v2_0_e.pdf).
 9. Olympus, OMCL-AC160TS-C3. [Manufacturer specification](https://support.olympus.co.jp/en/support/dl/insg/probe/manual/omcl-ac160ts-c3_manu_v1_1_e.pdf); [product series specifications](https://www.topview-photonics.com/merchandise/merchandise_detail/data/topview-optical/en/industries_quality_control/general_purpose_silicon_cantilever/).
+
+10. Sader, J. E. (1998). Frequency response of cantilever beams immersed in viscous fluids with applications to the atomic force microscope. *J. Appl. Phys.* 84, 64–76. [DOI](https://doi.org/10.1063/1.368002); [full text](https://ampc.ms.unimelb.edu.au/afm/ref_files/Sader_JAP_1998.pdf).
+11. Maali, A. et al. (2005). Hydrodynamics of oscillating atomic force microscopy cantilevers in viscous fluids. *J. Appl. Phys.* 97, 074907. [DOI](https://doi.org/10.1063/1.1873060).

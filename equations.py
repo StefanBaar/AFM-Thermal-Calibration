@@ -22,7 +22,7 @@ def show_frequency_relation(st, res):
     else:
         st.caption('Q ≤ 1/√2: the fitted SHO has no nonzero-frequency PSD maximum (maximum at DC).')
     st.caption('Automatic mode fits f₀ and Q together; manual mode fixes f₀ and refits Q. '
-               'GCI uses f₀, not fₘₐₓ. This relation is exact for the SHO model, '
+               'GCI uses f₀, not fₘₐₓ; conventional Sader also uses fitted f₀ as its weak-damping resonance approximation. This relation is exact for the SHO model, '
                'not necessarily for a real liquid spectrum with frequency-dependent damping.')
 
 

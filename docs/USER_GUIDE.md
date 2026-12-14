@@ -8,11 +8,11 @@ Retract the cantilever safely, disable active modulation and feedback, and recor
 
 - Cantilever: raw DIFF,SUM[,absolute ticks,relative ticks], comma-separated, no header.
 - Detector: same format, laser off; optional. Never normalize a laser-off recording by its near-zero SUM.
-- Method: Thermal amplitude, Sader–GCI, or Both. Both methods fit the same fundamental resonance. Neither fits a second mode.
+- Method: Thermal amplitude, Sader–GCI, conventional Sader, Thermal + GCI, or All three. All share the same fundamental SHO fit. No second mode is fitted.
 - Medium: sets initial AC40 fit limits (liquid 8–90 kHz, air 50–160 kHz) and filters GCI presets. Adjust to the actual resonance. For other cantilevers use their appropriate frequency windows.
 - Signal convention: match the force-curve calibration for thermal amplitude or inferred InvOLS; the GCI calculation itself is insensitive to constant signal gain, but a change in noise or frequency-dependent gain can alter the fitted shape.
-- InvOLS: measured value, default 250 nm/unit. Hidden for GCI-only.
-- GCI A: choose the appropriate published preset or enter your own validated coefficient in nN·s^1.3/m. Source: Sumbul et al. (2020), https://doi.org/10.3389/fphy.2020.00301. Not the conventional Sader formula. The empirical coefficient is only valid for comparable geometry, medium, hydrodynamic conditions and SHO fitting convention.
+- InvOLS: measured value, default 250 nm/unit. Hidden when thermal amplitude is not selected.
+- GCI A: choose the appropriate published preset or enter your own validated coefficient in nN·s^1.3/m. Source: Sumbul et al. (2020), https://doi.org/10.3389/fphy.2020.00301. Not the conventional Sader formula. For conventional Sader choose the AC40/AC160/custom geometry, free length and width, fluid density and dynamic viscosity, and the hydrodynamic function. Use measured values rather than tuning them to match reference k. The empirical coefficient is only valid for comparable geometry, medium, hydrodynamic conditions and SHO fitting convention.
 - Reference k: comparison only, never a fit constraint. Set to zero to hide it.
 - Fit lower/upper: isolate the fundamental resonance. Dotted vertical lines show the limits; dashed green line marks fitted natural frequency (not necessarily the PSD maximum).
 - Thermal area: full fitted resonance, measured finite-window area, or measured plus fitted tails. Only thermal calibration uses this selection. Integration limits can be linked or independent; the shaded green band is the finite integration range. Full fitted resonance extrapolates from zero to infinity.
@@ -33,7 +33,7 @@ If a fit fails or reaches a parameter bound, results are suppressed. A resolved 
 
 ## 4. Sensitivity and export
 
-Press the sidebar sensitivity button to refit across FFT sizes and frequency windows, plotting the selected method(s). Thermal sensitivity uses full fitted peak area for a consistent comparison. These sweeps are diagnostics, not confidence intervals. Export the spectrum CSV (signed residuals, masks and fitted curves) and calibration JSON (method, coefficient, fit, acquisition and thermal settings). The GUI caches file parsing, PSD and fitting separately. Changing InvOLS or A does not recalculate the PSD or fit.
+Press the sidebar sensitivity button to refit across FFT sizes and frequency windows, plotting the selected method(s), including conventional Sader. Thermal sensitivity uses full fitted peak area for a consistent comparison. These sweeps are diagnostics, not confidence intervals. Export the spectrum CSV (signed residuals, masks and fitted curves) and calibration JSON (method, coefficient, fit, acquisition and thermal settings). The GUI caches file parsing, PSD and fitting separately. Changing InvOLS or A does not recalculate the PSD or fit.
 
 
 ## v7 diagnostics
@@ -62,3 +62,7 @@ in liquid can cause deviations from that model.
 ## Interactive theory and acquisition source (v10)
 
 The independent plots below the main PSD and equations illustrate damping and the f_max/f0 relation, finite-window integration, InvOLS/gain dependence, and Welch FFT length/overlap. The illustration sliders never change the fitted spectrum or reported stiffness. For the actual acquisition program, see [AFM6 LabVIEW walkthrough](LABVIEW.md).
+
+## Conventional Sader and parameter sensitivity
+
+See [Conventional Sader calibration](SADER.md) for the complete model, equations, physical limitations, fluid properties and validation strategy. With All three selected, the parameter sensitivity panel compares exact relative perturbations independently for each method. Choose an input for a curve and inspect the width/Q heatmap. These controls never alter actual calibration values. The exported JSON records geometry, density, viscosity, hydrodynamic function, Re, Γᵢ and model warnings. If the selected GCI coefficient is unavailable or belongs to a different known geometry preset, GCI is omitted while other selected methods remain available.
